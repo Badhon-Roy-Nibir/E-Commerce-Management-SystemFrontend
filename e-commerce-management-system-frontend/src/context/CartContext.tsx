@@ -18,13 +18,25 @@ export interface CartItem {
 
 interface CartContextType {
   cartItems: CartItem[];
-  addToCart: (product: Omit<CartItem, "quantity">, quantity: number) => void;
+  addToCart: (
+    product: Omit<CartItem, "quantity">,
+    quantity: number
+  ) => void;
+  updateQuantity: (id: number, quantity: number) => void;
+  removeFromCart: (id: number) => void;
   cartCount: number;
+  subtotal: number;
 }
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
+const CartContext = createContext<CartContextType | undefined>(
+  undefined
+);
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
   const addToCart = (
@@ -48,13 +60,43 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const updateQuantity = (id: number, quantity: number) => {
+    if (quantity < 1) return;
+
+    setCartItems((previousItems) =>
+      previousItems.map((item) =>
+        item.id === id ? { ...item, quantity } : item
+      )
+    );
+  };
+
+  const removeFromCart = (id: number) => {
+    setCartItems((previousItems) =>
+      previousItems.filter((item) => item.id !== id)
+    );
+  };
+
   const cartCount = cartItems.reduce(
     (total, item) => total + item.quantity,
     0
   );
 
+  const subtotal = cartItems.reduce(
+    (total, item) => total + item.price * item.quantity,
+    0
+  );
+
   return (
-    <CartContext.Provider value={{ cartItems, addToCart, cartCount }}>
+    <CartContext.Provider
+      value={{
+        cartItems,
+        addToCart,
+        updateQuantity,
+        removeFromCart,
+        cartCount,
+        subtotal,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );
