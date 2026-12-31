@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Plus,
@@ -12,40 +12,14 @@ import {
   Tag,
   Layers,
 } from "lucide-react";
+import api from "@/lib/axios";
 
 type Category = {
   categoryId: number;
   name: string;
   description: string;
+  isActive?: boolean;
 };
-
-const initialCategories: Category[] = [
-  {
-    categoryId: 1,
-    name: "Electronics",
-    description: "Electronic devices, gadgets and accessories.",
-  },
-  {
-    categoryId: 2,
-    name: "Fashion",
-    description: "Clothing, footwear and fashion accessories.",
-  },
-  {
-    categoryId: 3,
-    name: "Furniture",
-    description: "Home and office furniture products.",
-  },
-  {
-    categoryId: 4,
-    name: "Books",
-    description: "Educational, academic and recreational books.",
-  },
-  {
-    categoryId: 5,
-    name: "Home Appliances",
-    description: "Appliances and equipment for everyday home use.",
-  },
-];
 
 const emptyForm = {
   name: "",
@@ -53,28 +27,95 @@ const emptyForm = {
 };
 
 export default function AdminCategoriesPage() {
-  const [categories, setCategories] =
-    useState<Category[]>(initialCategories);
-
+  const [categories, setCategories] = useState<Category[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] =
     useState<Category | null>(null);
 
   const [formData, setFormData] = useState(emptyForm);
-  const [error, setError] = useState("");
 
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  // Get JWT token
+  const getToken = () => {
+    if (typeof window === "undefined") return null;
+
+    return (
+      localStorage.getItem("access_token") ||
+      sessionStorage.getItem("access_token")
+    );
+  };
+
+  // Authorization header
+  const getHeaders = () => {
+    const token = getToken();
+
+    if (!token) {
+      throw new Error("Please log in first.");
+    }
+
+    return {
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  // Fetch categories from backend
+  const fetchCategories = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/product-catagory", {
+        headers: getHeaders(),
+      });
+
+      const result = response.data;
+
+      const categoryList = Array.isArray(result)
+        ? result
+        : Array.isArray(result?.data)
+          ? result.data
+          : [];
+
+      setCategories(categoryList);
+    } catch (err: any) {
+      console.error("Category fetch failed:", err);
+
+      const message = err.response?.data?.message;
+
+      setError(
+        Array.isArray(message)
+          ? message.join(", ")
+          : message || err.message || "Failed to load categories."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  // Search categories
   const filteredCategories = useMemo(() => {
     const search = searchTerm.toLowerCase();
 
     return categories.filter(
       (category) =>
         category.name.toLowerCase().includes(search) ||
-        category.description.toLowerCase().includes(search) ||
+        (category.description || "").toLowerCase().includes(search) ||
         String(category.categoryId).includes(search)
     );
   }, [categories, searchTerm]);
 
+  // Open add modal
   const openAddModal = () => {
     setEditingCategory(null);
     setFormData(emptyForm);
@@ -82,24 +123,33 @@ export default function AdminCategoriesPage() {
     setIsModalOpen(true);
   };
 
+  // Open edit modal
   const openEditModal = (category: Category) => {
     setEditingCategory(category);
+
     setFormData({
       name: category.name,
-      description: category.description,
+      description: category.description || "",
     });
+
     setError("");
     setIsModalOpen(true);
   };
 
+  // Close modal
   const closeModal = () => {
+    if (saving) return;
+
     setIsModalOpen(false);
     setEditingCategory(null);
     setFormData(emptyForm);
     setError("");
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  // Add or update category
+  const handleSubmit = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
     e.preventDefault();
 
     const name = formData.name.trim();
@@ -121,37 +171,61 @@ export default function AdminCategoriesPage() {
       return;
     }
 
-    if (editingCategory) {
-      setCategories((currentCategories) =>
-        currentCategories.map((category) =>
-          category.categoryId === editingCategory.categoryId
-            ? {
-                ...category,
-                name,
-                description,
-              }
-            : category
-        )
+    const categoryData = {
+      name,
+      description,
+    };
+
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      const headers = getHeaders();
+
+      if (editingCategory) {
+        // PATCH: Update existing category
+        await api.patch(
+          `/product-catagory/updateCatagory/${editingCategory.categoryId}`,
+          categoryData,
+          { headers }
+        );
+
+        setSuccess("Category updated successfully.");
+      } else {
+        // POST: Create new category
+        await api.post(
+          "/product-catagory/create-catagory",
+          categoryData,
+          { headers }
+        );
+
+        setSuccess("Category created successfully.");
+      }
+
+      setIsModalOpen(false);
+      setEditingCategory(null);
+      setFormData(emptyForm);
+
+      await fetchCategories();
+    } catch (err: any) {
+      console.error("Category save failed:", err);
+      console.log("Backend response:", err.response?.data);
+
+      const message = err.response?.data?.message;
+
+      setError(
+        Array.isArray(message)
+          ? message.join(", ")
+          : message || err.message || "Failed to save category."
       );
-    } else {
-      const newCategory: Category = {
-        categoryId:
-          Math.max(0, ...categories.map((category) => category.categoryId)) +
-          1,
-        name,
-        description,
-      };
-
-      setCategories((currentCategories) => [
-        ...currentCategories,
-        newCategory,
-      ]);
+    } finally {
+      setSaving(false);
     }
-
-    closeModal();
   };
 
-  const handleDelete = (categoryId: number) => {
+  // Soft delete category
+  const handleDelete = async (categoryId: number) => {
     const category = categories.find(
       (item) => item.categoryId === categoryId
     );
@@ -164,11 +238,34 @@ export default function AdminCategoriesPage() {
 
     if (!confirmed) return;
 
-    setCategories((currentCategories) =>
-      currentCategories.filter(
-        (item) => item.categoryId !== categoryId
-      )
-    );
+    try {
+      setDeletingId(categoryId);
+      setError("");
+      setSuccess("");
+
+      await api.delete(
+        `/product-catagory/deleteCatagory/soft/${categoryId}`,
+        {
+          headers: getHeaders(),
+        }
+      );
+
+      setSuccess("Category deleted successfully.");
+
+      await fetchCategories();
+    } catch (err: any) {
+      console.error("Category deletion failed:", err);
+
+      const message = err.response?.data?.message;
+
+      setError(
+        Array.isArray(message)
+          ? message.join(", ")
+          : message || err.message || "Failed to delete category."
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -203,6 +300,19 @@ export default function AdminCategoriesPage() {
           </button>
         </div>
 
+        {/* Notifications */}
+        {success && (
+          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+            {success}
+          </div>
+        )}
+
+        {error && !isModalOpen && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+            {error}
+          </div>
+        )}
+
         {/* Statistics */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -211,6 +321,7 @@ export default function AdminCategoriesPage() {
                 <p className="text-sm text-gray-500">
                   Total Categories
                 </p>
+
                 <h2 className="mt-2 text-2xl font-bold text-gray-900">
                   {categories.length}
                 </h2>
@@ -228,6 +339,7 @@ export default function AdminCategoriesPage() {
                 <p className="text-sm text-gray-500">
                   Search Results
                 </p>
+
                 <h2 className="mt-2 text-2xl font-bold text-gray-900">
                   {filteredCategories.length}
                 </h2>
@@ -274,77 +386,75 @@ export default function AdminCategoriesPage() {
             <table className="w-full min-w-[650px] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
-                  <th className="px-5 py-4 font-semibold">
-                    Category
-                  </th>
-                  <th className="px-5 py-4 font-semibold">
-                    Category ID
-                  </th>
-                  <th className="px-5 py-4 font-semibold">
-                    Description
-                  </th>
-                  <th className="px-5 py-4 text-right font-semibold">
-                    Actions
-                  </th>
+                  <th className="px-5 py-4 font-semibold">Category</th>
+                  <th className="px-5 py-4 font-semibold">Category ID</th>
+                  <th className="px-5 py-4 font-semibold">Description</th>
+                  <th className="px-5 py-4 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
 
               <tbody className="divide-y divide-gray-100">
-                {filteredCategories.map((category) => (
-                  <tr
-                    key={category.categoryId}
-                    className="transition hover:bg-gray-50"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                          <Tag size={19} />
-                        </div>
-
-                        <span className="font-semibold text-gray-900">
-                          {category.name}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600">
-                      #{category.categoryId}
-                    </td>
-
-                    <td className="max-w-md px-5 py-4 text-gray-600">
-                      {category.description || "No description provided"}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={() => openEditModal(category)}
-                          title="Edit category"
-                          className="rounded-lg border border-gray-200 p-2 text-blue-600 transition hover:bg-blue-50"
-                        >
-                          <Pencil size={16} />
-                        </button>
-
-                        <button
-                          onClick={() =>
-                            handleDelete(category.categoryId)
-                          }
-                          title="Delete category"
-                          className="rounded-lg border border-gray-200 p-2 text-red-600 transition hover:bg-red-50"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
+                {loading ? (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-12 text-center text-gray-500">
+                      Loading categories...
                     </td>
                   </tr>
-                ))}
-
-                {filteredCategories.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="px-5 py-12 text-center text-gray-500"
+                ) : filteredCategories.length > 0 ? (
+                  filteredCategories.map((category) => (
+                    <tr
+                      key={category.categoryId}
+                      className="transition hover:bg-gray-50"
                     >
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                            <Tag size={19} />
+                          </div>
+
+                          <span className="font-semibold text-gray-900">
+                            {category.name}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4 text-gray-600">
+                        #{category.categoryId}
+                      </td>
+
+                      <td className="max-w-md px-5 py-4 text-gray-600">
+                        {category.description || "No description provided"}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => openEditModal(category)}
+                            title="Edit category"
+                            className="rounded-lg border border-gray-200 p-2 text-blue-600 transition hover:bg-blue-50"
+                          >
+                            <Pencil size={16} />
+                          </button>
+
+                          <button
+                            onClick={() => handleDelete(category.categoryId)}
+                            disabled={deletingId === category.categoryId}
+                            title="Delete category"
+                            className="rounded-lg border border-gray-200 p-2 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {deletingId === category.categoryId ? (
+                              <span className="text-xs">...</span>
+                            ) : (
+                              <Trash2 size={16} />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-12 text-center text-gray-500">
                       No categories found.
                     </td>
                   </tr>
@@ -361,9 +471,7 @@ export default function AdminCategoriesPage() {
               <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
                 <div>
                   <h2 className="text-lg font-bold text-gray-900">
-                    {editingCategory
-                      ? "Edit Category"
-                      : "Add New Category"}
+                    {editingCategory ? "Edit Category" : "Add New Category"}
                   </h2>
 
                   <p className="mt-1 text-xs text-gray-500">
@@ -373,7 +481,8 @@ export default function AdminCategoriesPage() {
 
                 <button
                   onClick={closeModal}
-                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                  disabled={saving}
+                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
                   aria-label="Close modal"
                 >
                   <X size={20} />
@@ -429,18 +538,22 @@ export default function AdminCategoriesPage() {
                   <button
                     type="button"
                     onClick={closeModal}
-                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                    disabled={saving}
+                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
 
                   <button
                     type="submit"
-                    className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+                    disabled={saving}
+                    className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {editingCategory
-                      ? "Save Changes"
-                      : "Add Category"}
+                    {saving
+                      ? "Saving..."
+                      : editingCategory
+                        ? "Save Changes"
+                        : "Add Category"}
                   </button>
                 </div>
               </form>
