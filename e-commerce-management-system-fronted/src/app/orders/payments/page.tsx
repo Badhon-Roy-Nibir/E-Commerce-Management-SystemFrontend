@@ -1,18 +1,21 @@
 
 "use client";
 
-import { useState } from "react";
-
-
-
-
+import React, { useState } from "react";
 
 import { formatDate, formatMoney } from "@/lib/order-utils";
 
 import type { PaymentStatus } from "@/types/order";
 import { transactions } from "@/data/orders";
-import OrdersShell from "@/custome_component/orders/OrdersShell";
-import { cardClass, fieldClass, IconBox, SectionHeader, StatusBadge, ViewButton } from "@/custome_component/orders/ui";
+import OrdersShell from "@/app/components/OrdersShell";
+import {
+  cardClass,
+  fieldClass,
+  IconBox,
+  SectionHeader,
+  StatusBadge,
+  ViewButton,
+} from "@/app/components/ui";
 
 const statuses: PaymentStatus[] = [
   "Pending",
@@ -42,7 +45,6 @@ export default function PaymentHistoryPage() {
           badge="Demo activity"
         />
 
-        {/* Payment filter */}
         <label className="mb-2 block text-xs font-semibold sm:w-52">
           Payment status
 
@@ -67,7 +69,6 @@ export default function PaymentHistoryPage() {
           </p>
         )}
 
-        {/* Transaction list */}
         <ul className="divide-y divide-gray-200">
           {visible.map((transaction) => (
             <li
@@ -108,7 +109,6 @@ export default function PaymentHistoryPage() {
                 View transaction
               </ViewButton>
 
-              {/* Expanded transaction details */}
               {openId === transaction.id && (
                 <p className="w-full rounded-lg bg-gray-50 p-3 text-sm">
                   Payment method: {transaction.method} · Order:{" "}

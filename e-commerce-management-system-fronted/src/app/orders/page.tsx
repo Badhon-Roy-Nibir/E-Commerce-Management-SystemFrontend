@@ -1,19 +1,22 @@
 
 "use client";
 
-import { useState } from "react";
-
-
-
-
+import React, { useState } from "react";
 
 import { formatDate, formatMoney } from "@/lib/order-utils";
 
 import type { OrderStatus } from "@/types/order";
 import { orders } from "@/data/orders";
-import OrdersShell from "@/custome_component/orders/OrdersShell";
-import Icon from "@/custome_component/orders/Icon";
-import { cardClass, fieldClass, SectionHeader, StatCard, StatusBadge, ViewButton } from "@/custome_component/orders/ui";
+import {
+  cardClass,
+  fieldClass,
+  SectionHeader,
+  StatCard,
+  StatusBadge,
+  ViewButton,
+} from "@/app/components/ui";
+import OrdersShell from "@/app/components/OrdersShell";
+import Icon from "@/app/components/Icon";
 
 const statuses: OrderStatus[] = [
   "Pending",
@@ -50,7 +53,8 @@ export default function MyOrdersPage() {
       title="My Orders"
       subtitle="Review orders, check delivery progress, and find billing documents."
     >
-      {/* Order statistics */}
+      {/* Order Statistics */}
+
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <StatCard
           icon="bag"
@@ -79,7 +83,8 @@ export default function MyOrdersPage() {
         />
       </div>
 
-      {/* Order history */}
+      {/* Search and Filter */}
+
       <section className={`${cardClass} p-4`}>
         <SectionHeader
           icon="clock"
@@ -87,7 +92,6 @@ export default function MyOrdersPage() {
           badge="Sample data"
         />
 
-        {/* Search and filter */}
         <div className="flex flex-col gap-3 sm:flex-row">
           <label className="flex-1 text-xs font-semibold">
             Search orders
@@ -128,14 +132,12 @@ export default function MyOrdersPage() {
           {visible.length === 1 ? "order" : "orders"}
         </p>
 
-        {/* Empty result */}
         {visible.length === 0 && (
           <p className="py-8 text-center text-sm text-gray-500">
             No orders match your search.
           </p>
         )}
 
-        {/* Orders list */}
         <ul className="space-y-2">
           {visible.map((order) => {
             const count = order.items.reduce(
@@ -154,7 +156,8 @@ export default function MyOrdersPage() {
                 key={order.id}
                 className="overflow-hidden rounded-xl border border-gray-200"
               >
-                {/* Order header */}
+                {/* Order Header */}
+
                 <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-3 py-2">
                   <div>
                     <h3 className="text-sm font-bold">
@@ -169,9 +172,10 @@ export default function MyOrdersPage() {
                   <StatusBadge status={order.status} />
                 </div>
 
-              
+                {/* Product Information */}
+
                 <div className="flex flex-wrap items-center gap-3 p-3">
-                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-gray-100 text-slate-700">
+                  <span className="grid h-11 w-11 place-items-center rounded-lg bg-blue-50 text-blue-600">
                     <Icon
                       name={order.items[0].icon}
                       className="h-7 w-7"
@@ -205,7 +209,8 @@ export default function MyOrdersPage() {
                   </ViewButton>
                 </div>
 
-               
+                {/* Order Details */}
+
                 {openId === order.id && (
                   <ul className="border-t border-gray-200 px-3 py-2 text-sm">
                     {order.items.map((item) => (

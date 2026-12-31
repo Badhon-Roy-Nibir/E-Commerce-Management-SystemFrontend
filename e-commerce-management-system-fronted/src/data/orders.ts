@@ -1,5 +1,4 @@
-
-import {
+import type {
   Order,
   Invoice,
   Transaction,

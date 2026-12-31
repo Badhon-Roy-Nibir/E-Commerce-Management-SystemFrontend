@@ -1,4 +1,3 @@
-
 export type OrderStatus =
   | "Pending"
   | "Processing"
@@ -19,33 +18,33 @@ export type ProductIcon =
   | "watch"
   | "chair";
 
-export type OrderItem = {
+export interface OrderItem {
   name: string;
   quantity: number;
   unitPrice: number;
   icon: ProductIcon;
-};
+}
 
-export type Order = {
+export interface Order {
   id: string;
   date: string;
   status: OrderStatus;
   items: OrderItem[];
-};
+}
 
-export type Invoice = {
+export interface Invoice {
   id: string;
   orderId: string;
   date: string;
   amount: number;
   status: PaymentStatus;
-};
+}
 
-export type Transaction = {
+export interface Transaction {
   id: string;
   orderId: string | null;
   date: string;
   amount: number;
   status: PaymentStatus;
   method: string;
-};
+}

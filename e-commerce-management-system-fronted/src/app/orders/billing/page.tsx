@@ -1,18 +1,19 @@
-
 "use client";
 
-import { useState } from "react";
-
-
-
-
+import React, { useState } from "react";
 
 import { formatDate, formatMoney } from "@/lib/order-utils";
 
 import type { PaymentStatus } from "@/types/order";
 import { invoices, orders } from "@/data/orders";
-import OrdersShell from "@/custome_component/orders/OrdersShell";
-import { cardClass, SectionHeader, StatCard, StatusBadge, ViewButton } from "@/custome_component/orders/ui";
+import OrdersShell from "@/app/components/OrdersShell";
+import {
+  cardClass,
+  SectionHeader,
+  StatCard,
+  StatusBadge,
+  ViewButton,
+} from "@/app/components/ui";
 
 export default function BillingPage() {
   const [openId, setOpenId] = useState("");
@@ -27,7 +28,6 @@ export default function BillingPage() {
       title="Billing Details"
       subtitle="View and print sample invoices for your orders."
     >
-      {/* Invoice statistics */}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <StatCard
           icon="invoice"
@@ -49,7 +49,6 @@ export default function BillingPage() {
       </div>
 
       <div className="grid items-start gap-4 md:grid-cols-[1fr_15rem]">
-        {/* Invoice list */}
         <section className={`${cardClass} p-4`}>
           <SectionHeader
             icon="invoice"
@@ -95,7 +94,6 @@ export default function BillingPage() {
                   View invoice
                 </ViewButton>
 
-                {/* Expanded invoice */}
                 {openId === invoice.id && (
                   <div className="w-full rounded-lg bg-gray-50 p-3 text-sm">
                     {orders
@@ -127,7 +125,6 @@ export default function BillingPage() {
           </ul>
         </section>
 
-        {/* Invoice information */}
         <aside className={`${cardClass} p-4 print:hidden`}>
           <SectionHeader
             icon="shield"
