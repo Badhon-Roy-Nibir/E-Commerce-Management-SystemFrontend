@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Package,
   Search,
@@ -15,16 +15,20 @@ import {
   Boxes,
   RefreshCw,
 } from "lucide-react";
+import api from "@/lib/axios";
 
 type StockStatus = "In Stock" | "Low Stock" | "Out of Stock";
 
 interface InventoryProduct {
-  id: number;
+  productId: number;
   name: string;
-  category: string;
-  sku: string;
-  stock: number;
-  minimumStock: number;
+  price: number | string;
+  stockQuantity: number;
+  imageUrl?: string;
+  productCategory?: {
+    categoryId: number;
+    name: string;
+  };
 }
 
 interface StockHistory {
@@ -37,71 +41,16 @@ interface StockHistory {
   date: string;
 }
 
-const initialProducts: InventoryProduct[] = [
-  {
-    id: 1,
-    name: "Wireless Headphones",
-    category: "Electronics",
-    sku: "ELEC-001",
-    stock: 45,
-    minimumStock: 10,
-  },
-  {
-    id: 2,
-    name: "Smart Watch",
-    category: "Electronics",
-    sku: "ELEC-002",
-    stock: 5,
-    minimumStock: 10,
-  },
-  {
-    id: 3,
-    name: "Men's T-Shirt",
-    category: "Fashion",
-    sku: "FASH-001",
-    stock: 120,
-    minimumStock: 20,
-  },
-  {
-    id: 4,
-    name: "Running Shoes",
-    category: "Footwear",
-    sku: "FOOT-001",
-    stock: 0,
-    minimumStock: 10,
-  },
-  {
-    id: 5,
-    name: "Travel Backpack",
-    category: "Accessories",
-    sku: "ACC-001",
-    stock: 8,
-    minimumStock: 15,
-  },
-  {
-    id: 6,
-    name: "Bluetooth Speaker",
-    category: "Electronics",
-    sku: "ELEC-003",
-    stock: 65,
-    minimumStock: 15,
-  },
-];
+const LOW_STOCK_THRESHOLD = 10;
 
-function getStockStatus(product: InventoryProduct): StockStatus {
-  if (product.stock === 0) return "Out of Stock";
-
-  if (product.stock <= product.minimumStock) {
-    return "Low Stock";
-  }
-
+function getStockStatus(stock: number): StockStatus {
+  if (stock === 0) return "Out of Stock";
+  if (stock <= LOW_STOCK_THRESHOLD) return "Low Stock";
   return "In Stock";
 }
 
 export default function AdminInventoryPage() {
-  const [products, setProducts] =
-    useState<InventoryProduct[]>(initialProducts);
-
+  const [products, setProducts] = useState<InventoryProduct[]>([]);
   const [history, setHistory] = useState<StockHistory[]>([]);
 
   const [search, setSearch] = useState("");
@@ -116,35 +65,109 @@ export default function AdminInventoryPage() {
     reason: "New stock received",
   });
 
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
+  // Get JWT token
+  const getToken = () => {
+    if (typeof window === "undefined") return null;
+
+    return (
+      localStorage.getItem("access_token") ||
+      sessionStorage.getItem("access_token")
+    );
+  };
+
+  // Authorization headers
+  const getHeaders = () => {
+    const token = getToken();
+
+    if (!token) {
+      throw new Error("Please log in first.");
+    }
+
+    return {
+      Authorization: `Bearer ${token}`,
+    };
+  };
+
+  // Fetch products from PostgreSQL through NestJS
+  const fetchProducts = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/products/all-product", {
+        headers: getHeaders(),
+      });
+
+      const result = response.data;
+
+      const productList = Array.isArray(result)
+        ? result
+        : Array.isArray(result?.data)
+          ? result.data
+          : [];
+
+      setProducts(productList);
+    } catch (err: any) {
+      console.error("Inventory fetch failed:", err);
+
+      const message = err.response?.data?.message;
+
+      setError(
+        Array.isArray(message)
+          ? message.join(", ")
+          : message || err.message || "Failed to load inventory."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  // Statistics
   const totalProducts = products.length;
 
   const totalUnits = products.reduce(
-    (sum, product) => sum + product.stock,
+    (sum, product) => sum + Number(product.stockQuantity || 0),
     0
   );
 
   const lowStockCount = products.filter(
-    (product) => getStockStatus(product) === "Low Stock"
+    (product) =>
+      getStockStatus(Number(product.stockQuantity)) === "Low Stock"
   ).length;
 
   const outOfStockCount = products.filter(
-    (product) => getStockStatus(product) === "Out of Stock"
+    (product) =>
+      getStockStatus(Number(product.stockQuantity)) === "Out of Stock"
   ).length;
 
   const inStockCount = products.filter(
-    (product) => getStockStatus(product) === "In Stock"
+    (product) =>
+      getStockStatus(Number(product.stockQuantity)) === "In Stock"
   ).length;
 
+  // Search and filter
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
-      const matchesSearch =
-        product.name.toLowerCase().includes(search.toLowerCase()) ||
-        product.sku.toLowerCase().includes(search.toLowerCase()) ||
-        product.category.toLowerCase().includes(search.toLowerCase());
+      const category = product.productCategory?.name || "";
+      const stock = Number(product.stockQuantity);
 
-      const status = getStockStatus(product);
+      const searchText = search.toLowerCase();
+
+      const matchesSearch =
+        product.name.toLowerCase().includes(searchText) ||
+        String(product.productId).includes(searchText) ||
+        category.toLowerCase().includes(searchText);
+
+      const status = getStockStatus(stock);
 
       const matchesFilter =
         filter === "All" || status === filter;
@@ -153,21 +176,38 @@ export default function AdminInventoryPage() {
     });
   }, [products, search, filter]);
 
+  // Open adjustment modal
   const openAdjustmentModal = (product: InventoryProduct) => {
     setSelectedProduct(product);
+
     setAdjustment({
       quantity: 1,
       action: "add",
       reason: "New stock received",
     });
+
+    setError("");
+    setSuccess("");
+  };
+
+  // Close adjustment modal
+  const closeAdjustmentModal = () => {
+    if (saving) return;
+
+    setSelectedProduct(null);
     setError("");
   };
 
-  const handleAdjustment = (event: React.FormEvent<HTMLFormElement>) => {
+  // Update product stock using existing Products API
+  const handleAdjustment = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
-    setError("");
 
     if (!selectedProduct) return;
+
+    setError("");
+    setSuccess("");
 
     const quantity = Number(adjustment.quantity);
 
@@ -181,7 +221,7 @@ export default function AdminInventoryPage() {
       return;
     }
 
-    const previousStock = selectedProduct.stock;
+    const previousStock = Number(selectedProduct.stockQuantity);
 
     const newStock =
       adjustment.action === "add"
@@ -189,31 +229,69 @@ export default function AdminInventoryPage() {
         : previousStock - quantity;
 
     if (newStock < 0) {
-      setError("Insufficient stock. You cannot remove more than available.");
+      setError(
+        "Insufficient stock. You cannot remove more than available."
+      );
       return;
     }
 
-    setProducts((previous) =>
-      previous.map((product) =>
-        product.id === selectedProduct.id
-          ? { ...product, stock: newStock }
-          : product
-      )
-    );
+    try {
+      setSaving(true);
 
-    const newHistory: StockHistory = {
-      id: Date.now(),
-      productName: selectedProduct.name,
-      previousStock,
-      newStock,
-      change: newStock - previousStock,
-      reason: adjustment.reason,
-      date: new Date().toLocaleString(),
-    };
+      const headers = getHeaders();
 
-    setHistory((previous) => [newHistory, ...previous]);
+      // Update the actual product stock in the backend
+      await api.patch(
+        `/products/${selectedProduct.productId}`,
+        {
+          stockQuantity: newStock,
+        },
+        { headers }
+      );
 
-    setSelectedProduct(null);
+      // Update local product data after successful API request
+      const updatedProduct = {
+        ...selectedProduct,
+        stockQuantity: newStock,
+      };
+
+      setProducts((previous) =>
+        previous.map((product) =>
+          product.productId === selectedProduct.productId
+            ? updatedProduct
+            : product
+        )
+      );
+
+      // Record history in current frontend session
+      const newHistory: StockHistory = {
+        id: Date.now(),
+        productName: selectedProduct.name,
+        previousStock,
+        newStock,
+        change: newStock - previousStock,
+        reason: adjustment.reason,
+        date: new Date().toLocaleString(),
+      };
+
+      setHistory((previous) => [newHistory, ...previous]);
+
+      setSelectedProduct(null);
+      setSuccess("Stock updated successfully.");
+    } catch (err: any) {
+      console.error("Stock adjustment failed:", err);
+      console.log("Backend response:", err.response?.data);
+
+      const message = err.response?.data?.message;
+
+      setError(
+        Array.isArray(message)
+          ? message.join(", ")
+          : message || err.message || "Failed to update stock."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const statusStyles: Record<StockStatus, string> = {
@@ -249,6 +327,7 @@ export default function AdminInventoryPage() {
               <h1 className="text-2xl font-bold text-gray-900">
                 Inventory Management
               </h1>
+
               <p className="mt-1 text-sm text-gray-500">
                 Monitor product stock and manage inventory.
               </p>
@@ -259,16 +338,32 @@ export default function AdminInventoryPage() {
             onClick={() => {
               setSearch("");
               setFilter("All");
+              fetchProducts();
             }}
             className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
             <RefreshCw className="h-4 w-4" />
-            Reset Filters
+            Refresh Inventory
           </button>
         </div>
 
+        {/* Success message */}
+        {success && (
+          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+            {success}
+          </div>
+        )}
+
+        {/* Error message */}
+        {error && !selectedProduct && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+            {error}
+          </div>
+        )}
+
         {/* Statistics */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
@@ -318,7 +413,7 @@ export default function AdminInventoryPage() {
           </div>
         </div>
 
-        {/* Alerts */}
+        {/* Inventory Alerts */}
         {(lowStockCount > 0 || outOfStockCount > 0) && (
           <div className="rounded-xl border border-yellow-200 bg-yellow-50 p-5">
             <div className="flex items-start gap-3">
@@ -348,7 +443,7 @@ export default function AdminInventoryPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search product, category or SKU..."
+              placeholder="Search product, category or product ID..."
               className="w-full rounded-lg border border-gray-300 py-3 pl-10 pr-4 text-sm outline-none focus:border-indigo-500"
             />
           </div>
@@ -373,16 +468,18 @@ export default function AdminInventoryPage() {
             </h2>
 
             <p className="mt-1 text-sm text-gray-500">
-              {filteredProducts.length} product(s) found
+              {loading
+                ? "Loading inventory..."
+                : `${filteredProducts.length} product(s) found`}
             </p>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[850px] text-left text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
                   <th className="px-5 py-4 font-semibold">Product</th>
-                  <th className="px-5 py-4 font-semibold">SKU</th>
+                  <th className="px-5 py-4 font-semibold">Product ID</th>
                   <th className="px-5 py-4 font-semibold">Category</th>
                   <th className="px-5 py-4 font-semibold">Stock</th>
                   <th className="px-5 py-4 font-semibold">Minimum Stock</th>
@@ -392,36 +489,43 @@ export default function AdminInventoryPage() {
               </thead>
 
               <tbody className="divide-y divide-gray-100">
-                {filteredProducts.length === 0 ? (
+                {loading ? (
                   <tr>
-                    <td
-                      colSpan={7}
-                      className="px-5 py-12 text-center text-gray-500"
-                    >
+                    <td colSpan={7} className="px-5 py-12 text-center text-gray-500">
+                      Loading inventory...
+                    </td>
+                  </tr>
+                ) : filteredProducts.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-5 py-12 text-center text-gray-500">
                       No inventory products found.
                     </td>
                   </tr>
                 ) : (
                   filteredProducts.map((product) => {
-                    const status = getStockStatus(product);
+                    const stock = Number(product.stockQuantity || 0);
+                    const status = getStockStatus(stock);
 
                     return (
-                      <tr key={product.id} className="hover:bg-gray-50">
+                      <tr
+                        key={product.productId}
+                        className="hover:bg-gray-50"
+                      >
                         <td className="whitespace-nowrap px-5 py-4 font-medium text-gray-900">
                           {product.name}
                         </td>
 
                         <td className="whitespace-nowrap px-5 py-4 text-gray-500">
-                          {product.sku}
+                          #{product.productId}
                         </td>
 
                         <td className="whitespace-nowrap px-5 py-4 text-gray-600">
-                          {product.category}
+                          {product.productCategory?.name || "Uncategorized"}
                         </td>
 
                         <td className="px-5 py-4">
                           <span className="font-semibold text-gray-900">
-                            {product.stock}
+                            {stock}
                           </span>
                           <span className="ml-1 text-xs text-gray-400">
                             units
@@ -429,7 +533,7 @@ export default function AdminInventoryPage() {
                         </td>
 
                         <td className="px-5 py-4 text-gray-600">
-                          {product.minimumStock}
+                          {LOW_STOCK_THRESHOLD}
                         </td>
 
                         <td className="px-5 py-4">
@@ -443,9 +547,7 @@ export default function AdminInventoryPage() {
 
                         <td className="px-5 py-4 text-right">
                           <button
-                            onClick={() =>
-                              openAdjustmentModal(product)
-                            }
+                            onClick={() => openAdjustmentModal(product)}
                             className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-100"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
@@ -466,7 +568,7 @@ export default function AdminInventoryPage() {
           </div>
         </div>
 
-        {/* Stock History */}
+        {/* Stock Adjustment History */}
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <div className="flex items-center gap-3 border-b border-gray-100 p-5">
             <History className="h-5 w-5 text-indigo-600" />
@@ -475,8 +577,9 @@ export default function AdminInventoryPage() {
               <h2 className="font-semibold text-gray-900">
                 Stock Adjustment History
               </h2>
+
               <p className="text-sm text-gray-500">
-                Recent inventory changes in this session.
+                Recent adjustments made during this browser session.
               </p>
             </div>
           </div>
@@ -549,14 +652,16 @@ export default function AdminInventoryPage() {
                   <h2 className="text-xl font-bold text-gray-900">
                     Adjust Stock
                   </h2>
+
                   <p className="mt-1 text-sm text-gray-500">
                     {selectedProduct.name}
                   </p>
                 </div>
 
                 <button
-                  onClick={() => setSelectedProduct(null)}
-                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                  onClick={closeAdjustmentModal}
+                  disabled={saving}
+                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -566,8 +671,9 @@ export default function AdminInventoryPage() {
                 <p className="text-sm text-gray-500">
                   Current stock
                 </p>
+
                 <p className="mt-1 text-2xl font-bold text-gray-900">
-                  {selectedProduct.stock} units
+                  {selectedProduct.stockQuantity} units
                 </p>
               </div>
 
@@ -677,17 +783,19 @@ export default function AdminInventoryPage() {
                 <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
                   <button
                     type="button"
-                    onClick={() => setSelectedProduct(null)}
-                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                    onClick={closeAdjustmentModal}
+                    disabled={saving}
+                    className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
 
                   <button
                     type="submit"
-                    className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+                    disabled={saving}
+                    className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Confirm Adjustment
+                    {saving ? "Updating..." : "Confirm Adjustment"}
                   </button>
                 </div>
               </form>
