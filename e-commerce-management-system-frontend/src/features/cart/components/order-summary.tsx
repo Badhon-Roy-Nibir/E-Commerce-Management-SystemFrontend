@@ -1,7 +1,0 @@
-'use client';
-import { ArrowRight, ShoppingBag, Truck } from 'lucide-react';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { useCart } from '../hooks/use-cart';
-import { formatCurrency } from '@/lib/utils/currency';
-export function OrderSummary(){const {subtotal,count}=useCart();const shipping=subtotal===0||subtotal>=75?0:8;return <Card className="p-5 sm:p-6"><div className="mb-6 flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600"><ShoppingBag/></span><h2 className="text-xl font-extrabold">Order summary</h2></div><div className="space-y-4 text-sm"><div className="flex justify-between gap-4 text-slate-600"><span>Subtotal ({count} items)</span><strong className="text-slate-900">{formatCurrency(subtotal)}</strong></div><div className="flex justify-between gap-4 text-slate-600"><span>Shipping fee</span><strong className="text-slate-900">{shipping===0?'Free':formatCurrency(shipping)}</strong></div><div className="flex justify-between border-t border-slate-200 pt-4 text-base font-extrabold"><span>Cart total</span><span>{formatCurrency(subtotal+shipping)}</span></div></div><Button className="mt-6 w-full" size="lg" onClick={()=>window.alert('Checkout will be connected when the group checkout module is ready.')}>Proceed to checkout <ArrowRight size={17}/></Button><p className="mt-4 flex items-center gap-2 text-xs text-slate-500"><Truck size={16}/> Free shipping on orders over $75</p></Card>;}
