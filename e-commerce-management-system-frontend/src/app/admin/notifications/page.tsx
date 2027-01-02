@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Bell,
   Check,
@@ -16,14 +16,10 @@ import {
   Clock,
   Filter,
   Activity,
-  Circle,
+  X,
 } from "lucide-react";
 
-type NotificationType =
-  | "order"
-  | "inventory"
-  | "customer"
-  | "security";
+type NotificationType = "order" | "inventory" | "customer" | "security";
 
 type Notification = {
   id: number;
@@ -41,6 +37,8 @@ type ActivityItem = {
   category: string;
   date: string;
 };
+
+const STORAGE_KEY = "admin_notifications";
 
 const initialNotifications: Notification[] = [
   {
@@ -129,16 +127,53 @@ export default function AdminNotificationsPage() {
 
   const [activities] = useState<ActivityItem[]>(initialActivities);
 
+  const [isLoaded, setIsLoaded] = useState(false);
+
   const [notificationFilter, setNotificationFilter] = useState("All");
   const [activityFilter, setActivityFilter] = useState("All");
 
   const [activitySearch, setActivitySearch] = useState("");
   const [notificationSearch, setNotificationSearch] = useState("");
 
+  const [showClearConfirmation, setShowClearConfirmation] = useState(false);
+
+  // Load notifications from localStorage
+  useEffect(() => {
+    try {
+      const savedNotifications = localStorage.getItem(STORAGE_KEY);
+
+      if (savedNotifications) {
+        const parsed = JSON.parse(savedNotifications);
+
+        if (Array.isArray(parsed)) {
+          setNotifications(parsed);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to load notifications:", error);
+    } finally {
+      setIsLoaded(true);
+    }
+  }, []);
+
+  // Save notifications whenever they change
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
+    } catch (error) {
+      console.error("Failed to save notifications:", error);
+    }
+  }, [notifications, isLoaded]);
+
   const unreadCount = notifications.filter(
     (notification) => !notification.isRead
   ).length;
 
+  const readCount = notifications.length - unreadCount;
+
+  // Mark individual notification as read
   const markAsRead = (id: number) => {
     setNotifications((previous) =>
       previous.map((notification) =>
@@ -149,6 +184,7 @@ export default function AdminNotificationsPage() {
     );
   };
 
+  // Mark all notifications as read
   const markAllAsRead = () => {
     setNotifications((previous) =>
       previous.map((notification) => ({
@@ -158,29 +194,37 @@ export default function AdminNotificationsPage() {
     );
   };
 
+  // Delete individual notification
   const deleteNotification = (id: number) => {
     setNotifications((previous) =>
       previous.filter((notification) => notification.id !== id)
     );
   };
 
-  const filteredNotifications = notifications.filter(
-    (notification) => {
-      const matchesFilter =
-        notificationFilter === "All" ||
-        (notificationFilter === "Unread" && !notification.isRead) ||
-        (notificationFilter === "Read" && notification.isRead);
+  // Clear all notifications
+  const clearAllNotifications = () => {
+    setNotifications([]);
+    setShowClearConfirmation(false);
+  };
 
-      const searchText = notificationSearch.toLowerCase();
+  // Filter notifications
+  const filteredNotifications = notifications.filter((notification) => {
+    const matchesFilter =
+      notificationFilter === "All" ||
+      (notificationFilter === "Unread" && !notification.isRead) ||
+      (notificationFilter === "Read" && notification.isRead);
 
-      const matchesSearch =
-        notification.title.toLowerCase().includes(searchText) ||
-        notification.message.toLowerCase().includes(searchText);
+    const searchText = notificationSearch.toLowerCase();
 
-      return matchesFilter && matchesSearch;
-    }
-  );
+    const matchesSearch =
+      notification.title.toLowerCase().includes(searchText) ||
+      notification.message.toLowerCase().includes(searchText) ||
+      notification.type.toLowerCase().includes(searchText);
 
+    return matchesFilter && matchesSearch;
+  });
+
+  // Filter activities
   const filteredActivities = activities.filter((activity) => {
     const matchesFilter =
       activityFilter === "All" ||
@@ -196,6 +240,7 @@ export default function AdminNotificationsPage() {
     return matchesFilter && matchesSearch;
   });
 
+  // Notification icon
   const getNotificationIcon = (type: NotificationType) => {
     switch (type) {
       case "order":
@@ -215,6 +260,7 @@ export default function AdminNotificationsPage() {
     }
   };
 
+  // Notification color
   const getNotificationColor = (type: NotificationType) => {
     switch (type) {
       case "order":
@@ -250,18 +296,30 @@ export default function AdminNotificationsPage() {
             </p>
           </div>
 
-          <button
-            onClick={markAllAsRead}
-            disabled={unreadCount === 0}
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <CheckCheck size={18} />
-            Mark All as Read
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setShowClearConfirmation(true)}
+              disabled={notifications.length === 0}
+              className="flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Trash2 size={18} />
+              Clear All
+            </button>
+
+            <button
+              onClick={markAllAsRead}
+              disabled={unreadCount === 0}
+              className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CheckCheck size={18} />
+              Mark All as Read
+            </button>
+          </div>
         </div>
 
         {/* Summary Cards */}
-        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
@@ -302,6 +360,24 @@ export default function AdminNotificationsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-gray-500">
+                  Read Notifications
+                </p>
+
+                <h2 className="mt-2 text-2xl font-bold text-green-600">
+                  {readCount}
+                </h2>
+              </div>
+
+              <div className="rounded-lg bg-green-100 p-3 text-green-600">
+                <CheckCheck size={23} />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-500">
                   Activity Records
                 </p>
 
@@ -317,9 +393,11 @@ export default function AdminNotificationsPage() {
           </div>
         </div>
 
-        {/* Notifications */}
+        {/* Notifications Section */}
         <div className="mb-8 rounded-xl border border-gray-200 bg-white shadow-sm">
+
           <div className="flex flex-col justify-between gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
+
             <div className="flex items-center gap-3">
               <Bell className="text-blue-600" size={22} />
 
@@ -335,6 +413,7 @@ export default function AdminNotificationsPage() {
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row">
+
               <div className="relative">
                 <Search
                   size={17}
@@ -366,7 +445,9 @@ export default function AdminNotificationsPage() {
             </div>
           </div>
 
+          {/* Notification List */}
           <div className="divide-y divide-gray-100">
+
             {filteredNotifications.length > 0 ? (
               filteredNotifications.map((notification) => (
                 <div
@@ -384,6 +465,7 @@ export default function AdminNotificationsPage() {
                   </div>
 
                   <div className="min-w-0 flex-1">
+
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-semibold text-gray-900">
                         {notification.title}
@@ -407,6 +489,7 @@ export default function AdminNotificationsPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
+
                     {!notification.isRead && (
                       <button
                         onClick={() => markAsRead(notification.id)}
@@ -448,11 +531,17 @@ export default function AdminNotificationsPage() {
               </div>
             )}
           </div>
+
+          <div className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500">
+            Showing {filteredNotifications.length} of {notifications.length} notifications
+          </div>
         </div>
 
-        {/* Activity Log */}
+        {/* Admin Activity Log */}
         <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
+
           <div className="flex flex-col justify-between gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
+
             <div className="flex items-center gap-3">
               <div className="rounded-lg bg-purple-100 p-2 text-purple-600">
                 <Activity size={21} />
@@ -470,6 +559,7 @@ export default function AdminNotificationsPage() {
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row">
+
               <div className="relative">
                 <Search
                   size={17}
@@ -511,8 +601,10 @@ export default function AdminNotificationsPage() {
             </div>
           </div>
 
+          {/* Activity Table */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[650px] text-left text-sm">
+
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="px-5 py-4 font-semibold">
@@ -534,6 +626,7 @@ export default function AdminNotificationsPage() {
               </thead>
 
               <tbody className="divide-y divide-gray-100">
+
                 {filteredActivities.length > 0 ? (
                   filteredActivities.map((activity) => (
                     <tr
@@ -542,6 +635,7 @@ export default function AdminNotificationsPage() {
                     >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
+
                           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-600">
                             {activity.admin.charAt(0)}
                           </div>
@@ -562,7 +656,7 @@ export default function AdminNotificationsPage() {
                         </span>
                       </td>
 
-                      <td className="px-5 py-4 whitespace-nowrap text-gray-500">
+                      <td className="whitespace-nowrap px-5 py-4 text-gray-500">
                         {activity.date}
                       </td>
                     </tr>
@@ -586,6 +680,54 @@ export default function AdminNotificationsPage() {
           </div>
         </div>
       </div>
+
+      {/* Clear All Confirmation Modal */}
+      {showClearConfirmation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-red-100 text-red-600">
+                <Trash2 size={22} />
+              </div>
+
+              <button
+                onClick={() => setShowClearConfirmation(false)}
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
+                aria-label="Close confirmation"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <h2 className="text-lg font-bold text-gray-900">
+              Clear all notifications?
+            </h2>
+
+            <p className="mt-2 text-sm text-gray-500">
+              This will permanently remove all {notifications.length} notifications
+              from this browser's local storage.
+            </p>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setShowClearConfirmation(false)}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                onClick={clearAllNotifications}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+              >
+                Clear All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

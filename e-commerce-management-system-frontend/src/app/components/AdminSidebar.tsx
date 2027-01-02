@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import icon from "lucide-react/icons/";
+import { logout } from "@/lib/logout";
 
 type AdminSidebarProps = {
   isOpen: boolean;
@@ -43,7 +44,7 @@ const navigationLinks = [
     icon: ShoppingBag,
   },
   {
-    name: "Customers",
+    name: "Users",
     href: "/admin/users",
     icon: Users,
   },
@@ -56,22 +57,6 @@ const navigationLinks = [
     name: "settings",
     href: "/admin/settings",
     icon: Settings
-  },
-  { name: "Reports",
-    href: "/admin/reports",
-    icon: BarChart3
-  },
-  { name: "Notifications",
-    href: "/admin/notifications", 
-    icon: Bell
-  },
-  { name: "Reviews",
-    href: "/admin/reviews",
-    icon: Star
-  },
-  { name: "Coupons",
-    href: "/admin/coupons",
-    icon: Ticket
   },
   { name: "Inventory", 
     href: "/admin/inventory", 
@@ -177,12 +162,10 @@ export default function AdminSidebar({
             Back to Store
           </Link>
 
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-red-400 transition hover:bg-gray-800 hover:text-red-300"
-          >
-            <LogOut size={19} />
-            Logout
+          <button onClick={logout}
+          className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-red-600 transition hover:bg-red-50">
+            <LogOut size={20} />
+            <span>Logout</span>
           </button>
         </div>
       </aside>
