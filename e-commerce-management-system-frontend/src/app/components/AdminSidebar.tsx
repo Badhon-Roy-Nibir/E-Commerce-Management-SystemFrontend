@@ -11,7 +11,6 @@ import {
   FolderOpen,
   Store,
   LogOut,
-  Settings,
   BarChart3,
   Bell,
   Star,
@@ -52,11 +51,6 @@ const navigationLinks = [
     name: "Categories",
     href: "/admin/categories",
     icon: FolderOpen,
-  },
-  {
-    name: "settings",
-    href: "/admin/settings",
-    icon: Settings
   },
   { name: "Inventory", 
     href: "/admin/inventory", 

@@ -4,314 +4,292 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+} from "lucide-react";
 import axios from "axios";
-import { loginUser } from "@/services/authService";
+
+import {
+  loginUser,
+  getMyProfile,
+} from "@/services/authService";
 
 export default function LoginPage() {
-    const router = useRouter();
+  const router = useRouter();
 
-    const [showPassword, setShowPassword] = useState(false);
-    const [rememberMe, setRememberMe] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const [validating, setValidating] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [validating, setValidating] = useState(true);
 
-    const [formData, setFormData] = useState({
-        email: "",
-        password: "",
-    });
+  const [formData, setFormData] = useState({
+    email: "",
+    password: "",
+  });
 
-    const [token, setToken] = useState("");
-    const [errorMsg, setErrorMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
-    // Step 1: Restore an existing token when login page loads.
-    useEffect(() => {
-        const savedToken =
-            localStorage.getItem("access_token") ||
-            sessionStorage.getItem("access_token");
+  // Check whether a user is already logged in
+  useEffect(() => {
+    let cancelled = false;
 
-        if (savedToken) {
-            setToken(savedToken);
+    const checkExistingLogin = async () => {
+      const token =
+        localStorage.getItem("access_token") ||
+        sessionStorage.getItem("access_token");
+
+      if (!token) {
+        if (!cancelled) setValidating(false);
+        return;
+      }
+
+      try {
+        const user = await getMyProfile();
+
+        if (cancelled) return;
+
+        const role =
+          typeof user.role === "string"
+            ? user.role
+            : user.role?.name || "";
+
+        if (role.toLowerCase() === "admin") {
+          router.replace("/admin");
+        } else {
+          router.replace("/profile");
         }
-    }, []);
 
-    // Step 2: Handle login form submission.
-    const handleSubmit = async (
-        e: React.FormEvent<HTMLFormElement>
-    ) => {
-        e.preventDefault();
+      } catch {
+        if (cancelled) return;
 
-        setErrorMsg("");
-        setLoading(true);
+        localStorage.removeItem("access_token");
+        sessionStorage.removeItem("access_token");
 
-        try {
-            const response = await loginUser({
-                email: formData.email.trim(),
-                password: formData.password,
-            });
+        setErrorMsg(
+          "Your session has expired. Please log in again."
+        );
 
-            // Validate JWT response.
-            if (
-                typeof response !== "string" ||
-                response.split(".").length !== 3
-            ) {
-                setErrorMsg(
-                    typeof response === "string"
-                        ? response
-                        : "Invalid login response."
-                );
-                return;
-            }
-
-            // Remove previous tokens.
-            localStorage.removeItem("access_token");
-            sessionStorage.removeItem("access_token");
-
-            // Save token according to Remember Me.
-            if (rememberMe) {
-                localStorage.setItem("access_token", response);
-            } else {
-                sessionStorage.setItem("access_token", response);
-            }
-
-            setToken(response);
-
-        } catch (error: unknown) {
-            if (axios.isAxiosError(error)) {
-                setErrorMsg(
-                    error.response?.data?.message ||
-                    "Login failed. Please check your credentials."
-                );
-            } else {
-                setErrorMsg(
-                    "Something went wrong. Please try again."
-                );
-            }
-        } finally {
-            setLoading(false);
-        }
+        setValidating(false);
+      }
     };
 
-    // Step 3: Validate JWT and redirect according to role.
-    useEffect(() => {
-        if (!token) return;
+    checkExistingLogin();
 
-        let cancelled = false;
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
-        const validateToken = async () => {
-            setValidating(true);
-            setErrorMsg("");
+  // Login submit
+  const handleSubmit = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
+    e.preventDefault();
 
-            try {
-                const response = await axios.get(
-                    `${process.env.NEXT_PUBLIC_API_URL}/auth/me`,
-                    {
-                        headers: {
-                            Authorization: `Bearer ${token}`,
-                        },
-                    }
-                );
+    setErrorMsg("");
+    setLoading(true);
 
-                if (cancelled) return;
+    try {
+      const response = await loginUser({
+        email: formData.email.trim(),
+        password: formData.password,
+      });
 
-                const role =
-                    response.data?.role?.name ??
-                    response.data?.role ??
-                    "";
+      if (
+        typeof response !== "string" ||
+        response.split(".").length !== 3
+      ) {
+        setErrorMsg("Invalid login response.");
+        return;
+      }
 
-                if (role.toLowerCase() === "admin") {
-                    router.replace("/admin");
-                } else {
-                    router.replace("/");
-                }
+      localStorage.removeItem("access_token");
+      sessionStorage.removeItem("access_token");
 
-            } catch (error: unknown) {
-                if (cancelled) return;
+      if (rememberMe) {
+        localStorage.setItem(
+          "access_token",
+          response
+        );
+      } else {
+        sessionStorage.setItem(
+          "access_token",
+          response
+        );
+      }
 
-                // Remove invalid or expired tokens.
-                localStorage.removeItem("access_token");
-                sessionStorage.removeItem("access_token");
+      // Retrieve logged-in user's details
+      const user = await getMyProfile();
 
-                setToken("");
+      const role =
+        typeof user.role === "string"
+          ? user.role
+          : user.role?.name || "";
 
-                if (axios.isAxiosError(error)) {
-                    setErrorMsg(
-                        error.response?.data?.message ||
-                        "Token validation failed. Please log in again."
-                    );
-                } else {
-                    setErrorMsg(
-                        "Unable to validate your login."
-                    );
-                }
+      if (role.toLowerCase() === "admin") {
+        router.replace("/admin");
+      } else {
+        router.replace("/profile");
+      }
 
-            } finally {
-                if (!cancelled) {
-                    setValidating(false);
-                }
-            }
-        };
+    } catch (error: unknown) {
+      localStorage.removeItem("access_token");
+      sessionStorage.removeItem("access_token");
 
-        validateToken();
+      if (axios.isAxiosError(error)) {
+        setErrorMsg(
+          error.response?.data?.message ||
+          "Invalid email or password."
+        );
+      } else {
+        setErrorMsg("Something went wrong!");
+      }
 
-        return () => {
-            cancelled = true;
-        };
-    }, [token, router]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    // Step 4: Login page UI.
+  if (validating) {
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-10">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
-
-                {/* Header */}
-                <div className="text-center mb-8">
-                    <h1 className="text-3xl font-bold text-gray-900">
-                        Welcome Back
-                    </h1>
-
-                    <p className="text-gray-500 mt-2">
-                        Sign in to your account
-                    </p>
-                </div>
-
-                <form
-                    onSubmit={handleSubmit}
-                    className="space-y-5"
-                >
-
-                    {/* Email */}
-                    <div>
-                        <label className="block text-sm font-medium mb-2">
-                            Email Address
-                        </label>
-
-                        <div className="relative">
-                            <Mail className="absolute left-3 top-3.5 h-5 w-5 text-gray-400" />
-
-                            <input
-                                type="email"
-                                required
-                                value={formData.email}
-                                onChange={(e) =>
-                                    setFormData({
-                                        ...formData,
-                                        email: e.target.value,
-                                    })
-                                }
-                                placeholder="Enter your email"
-                                className="w-full border rounded-lg py-3 pl-11 pr-4 outline-none focus:ring-2 focus:ring-blue-500"
-                            />
-                        </div>
-                    </div>
-
-                    {/* Password */}
-                    <div>
-                        <label className="block text-sm font-medium mb-2">
-                            Password
-                        </label>
-
-                        <div className="relative">
-                            <LockKeyhole className="absolute left-3 top-3.5 h-5 w-5 text-gray-400" />
-
-                            <input
-                                type={showPassword ? "text" : "password"}
-                                required
-                                value={formData.password}
-                                onChange={(e) =>
-                                    setFormData({
-                                        ...formData,
-                                        password: e.target.value,
-                                    })
-                                }
-                                placeholder="Enter your password"
-                                className="w-full border rounded-lg py-3 pl-11 pr-12 outline-none focus:ring-2 focus:ring-blue-500"
-                            />
-
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setShowPassword(!showPassword)
-                                }
-                                className="absolute right-3 top-3.5 text-gray-500"
-                            >
-                                {showPassword ? (
-                                    <EyeOff size={20} />
-                                ) : (
-                                    <Eye size={20} />
-                                )}
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Remember Me and Forgot Password */}
-                    <div className="flex items-center justify-between text-sm">
-                        <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={rememberMe}
-                                onChange={(e) =>
-                                    setRememberMe(e.target.checked)
-                                }
-                                className="h-4 w-4 accent-blue-600"
-                            />
-
-                            Remember me
-                        </label>
-
-                        <Link
-                            href="/forgot-password"
-                            className="text-blue-600 hover:underline"
-                        >
-                            Forgot password?
-                        </Link>
-                    </div>
-
-                    {/* Error Message */}
-                    {errorMsg && (
-                        <p className="text-sm text-red-600 bg-red-50 p-3 rounded-lg">
-                            {errorMsg}
-                        </p>
-                    )}
-
-                    {/* Login Button */}
-                    <button
-                        type="submit"
-                        disabled={loading || validating}
-                        className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {loading
-                            ? "Signing in..."
-                            : validating
-                            ? "Validating account..."
-                            : "Sign In"}
-                    </button>
-
-                </form>
-
-                {/* Registration */}
-                <p className="text-center text-sm text-gray-600 mt-6">
-                    Don't have an account?{" "}
-
-                    <Link
-                        href="/register"
-                        className="text-blue-600 font-semibold hover:underline"
-                    >
-                        Create Account
-                    </Link>
-                </p>
-
-                {/* Back to Home */}
-                <div className="text-center mt-5">
-                    <Link
-                        href="/"
-                        className="text-sm text-gray-500 hover:text-blue-600"
-                    >
-                        Back to Home
-                    </Link>
-                </div>
-
-            </div>
-        </div>
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <p className="text-gray-500">
+          Checking your login session...
+        </p>
+      </div>
     );
+  }
+
+  // Keep your existing login JSX below this point.
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-10">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
+
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-bold text-gray-900">
+            Welcome Back
+          </h1>
+
+          <p className="text-gray-500 mt-2">
+            Sign in to your account
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Email Address
+            </label>
+
+            <div className="relative">
+              <Mail className="absolute left-3 top-3.5 h-5 w-5 text-gray-400" />
+
+              <input
+                type="email"
+                required
+                value={formData.email}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    email: e.target.value,
+                  })
+                }
+                placeholder="Enter your email"
+                className="w-full border rounded-lg py-3 pl-11 pr-4 outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Password
+            </label>
+
+            <div className="relative">
+              <LockKeyhole className="absolute left-3 top-3.5 h-5 w-5 text-gray-400" />
+
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                value={formData.password}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    password: e.target.value,
+                  })
+                }
+                placeholder="Enter your password"
+                className="w-full border rounded-lg py-3 pl-11 pr-12 outline-none focus:ring-2 focus:ring-blue-500"
+              />
+
+              <button
+                type="button"
+                onClick={() =>
+                  setShowPassword(!showPassword)
+                }
+                className="absolute right-3 top-3.5 text-gray-500"
+              >
+                {showPassword ? (
+                  <EyeOff size={20} />
+                ) : (
+                  <Eye size={20} />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-sm">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) =>
+                  setRememberMe(e.target.checked)
+                }
+                className="h-4 w-4 accent-blue-600"
+              />
+              Remember me
+            </label>
+
+            <Link
+              href="/forgot-password"
+              className="text-blue-600 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
+
+          {errorMsg && (
+            <p className="text-sm text-red-600 bg-red-50 p-3 rounded-lg">
+              {errorMsg}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-50"
+          >
+            {loading ? "Logging in..." : "Login"}
+          </button>
+
+        </form>
+
+        <p className="text-center text-sm text-gray-500 mt-6">
+          Don't have an account?{" "}
+          <Link
+            href="/register"
+            className="text-blue-600 font-semibold hover:underline"
+          >
+            Register
+          </Link>
+        </p>
+
+      </div>
+    </div>
+  );
 }

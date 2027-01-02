@@ -36,13 +36,7 @@ export default function AdminHeader({
       </div>
 
       <div className="flex items-center gap-4">
-        <button
-          className="relative rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
-          aria-label="Notifications"
-        >
-          <Bell size={21} />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-        </button>
+        
 
         <div className="flex items-center gap-2 border-l border-gray-200 pl-4">
           <UserCircle size={32} className="text-blue-600" />

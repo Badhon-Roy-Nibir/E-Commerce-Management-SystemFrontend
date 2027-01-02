@@ -1,369 +1,374 @@
 
 "use client";
 
-import React from "react";
-import Link from "next/link";
-
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import axios from "axios";
 import {
   User,
   Mail,
-  ShieldCheck,
+  Shield,
   MapPin,
   Phone,
-  Package,
-  Home,
   ArrowLeft,
-  CalendarDays,
   Edit,
+  CheckCircle,
+  XCircle,
+  LogOut,
 } from "lucide-react";
 
-export default function ProfilePage() {
-
-  // Temporary customer data
-  // Later, we will fetch this information from the NestJS API.
-
-  const customer = {
-    name: "John Doe",
-    email: "john@example.com",
-    role: "Customer",
-    isActive: true,
-    createdAt: "December 2026",
-  };
-
-  const address = {
-    line1: "House 12, Road 5, Dhanmondi",
-    city: "Dhaka",
-    country: "Bangladesh",
-    phone: "+880 1712345678",
-    isDefault: true,
-  };
-
-  return (
-    <main className="min-h-screen bg-gray-50 py-10">
-
-      <div className="max-w-6xl mx-auto px-4">
-
-        {/* Back Button */}
-
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-gray-600 hover:text-black mb-8"
-        >
-          <ArrowLeft size={18} />
-          Back to Home
-        </Link>
-
-        {/* Page Heading */}
-
-        <div className="mb-8">
-
-          <h1 className="text-3xl font-bold text-gray-900">
-            My Profile
-          </h1>
-
-          <p className="text-gray-500 mt-2">
-            Manage your account information and preferences.
-          </p>
-
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-          {/* Left Section */}
-
-          <div className="lg:col-span-2 space-y-8">
-
-            {/* Profile Information */}
-
-            <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-
-              <div className="flex items-center justify-between mb-6">
-
-                <div className="flex items-center gap-3">
-
-                  <User size={24} />
-
-                  <h2 className="text-xl font-semibold">
-                    Profile Information
-                  </h2>
-
-                </div>
-
-                <span className="bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">
-                  Active
-                </span>
-
-              </div>
-
-              {/* Profile Avatar */}
-
-              <div className="flex items-center gap-5 mb-8">
-
-                <div className="w-20 h-20 rounded-full bg-gray-900 text-white flex items-center justify-center text-3xl font-bold">
-                  {customer.name.charAt(0)}
-                </div>
-
-                <div>
-
-                  <h3 className="text-xl font-bold text-gray-900">
-                    {customer.name}
-                  </h3>
-
-                  <p className="text-gray-500 text-sm mt-1">
-                    {customer.role}
-                  </p>
-
-                </div>
-
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-                {/* Name */}
-
-                <div>
-
-                  <label className="text-sm text-gray-500">
-                    Full Name
-                  </label>
-
-                  <div className="flex items-center gap-2 mt-2">
-
-                    <User size={18} className="text-gray-400" />
-
-                    <p className="font-medium">
-                      {customer.name}
-                    </p>
-
-                  </div>
-
-                </div>
-
-                {/* Email */}
-
-                <div>
-
-                  <label className="text-sm text-gray-500">
-                    Email Address
-                  </label>
-
-                  <div className="flex items-center gap-2 mt-2">
-
-                    <Mail size={18} className="text-gray-400" />
-
-                    <p className="font-medium break-all">
-                      {customer.email}
-                    </p>
-
-                  </div>
-
-                </div>
-
-                {/* Role */}
-
-                <div>
-
-                  <label className="text-sm text-gray-500">
-                    Account Role
-                  </label>
-
-                  <div className="flex items-center gap-2 mt-2">
-
-                    <ShieldCheck size={18} className="text-gray-400" />
-
-                    <p className="font-medium">
-                      {customer.role}
-                    </p>
-
-                  </div>
-
-                </div>
-
-                {/* Account Creation */}
-
-                <div>
-
-                  <label className="text-sm text-gray-500">
-                    Member Since
-                  </label>
-
-                  <div className="flex items-center gap-2 mt-2">
-
-                    <CalendarDays size={18} className="text-gray-400" />
-
-                    <p className="font-medium">
-                      {customer.createdAt}
-                    </p>
-
-                  </div>
-
-                </div>
-
-              </div>
-
-            </section>
-
-            {/* Default Address */}
-
-            <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-
-              <div className="flex items-center justify-between mb-6">
-
-                <div className="flex items-center gap-3">
-
-                  <MapPin size={24} />
-
-                  <h2 className="text-xl font-semibold">
-                    Default Shipping Address
-                  </h2>
-
-                </div>
-
-                <span className="bg-blue-100 text-blue-700 text-xs font-semibold px-3 py-1 rounded-full">
-                  Default
-                </span>
-
-              </div>
-
-              <div className="space-y-4">
-
-                <div className="flex items-start gap-3">
-
-                  <Home size={19} className="text-gray-400 mt-1" />
-
-                  <div>
-
-                    <p className="font-medium">
-                      {address.line1}
-                    </p>
-
-                    <p className="text-sm text-gray-500 mt-1">
-                      {address.city}, {address.country}
-                    </p>
-
-                  </div>
-
-                </div>
-
-                <div className="flex items-center gap-3">
-
-                  <Phone size={19} className="text-gray-400" />
-
-                  <p className="text-sm font-medium">
-                    {address.phone}
-                  </p>
-
-                </div>
-
-              </div>
-
-              <Link
-                href="/addresses"
-                className="inline-flex items-center gap-2 mt-6 border border-gray-300 px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-gray-50 transition"
-              >
-                <Edit size={16} />
-                Manage Addresses
-              </Link>
-
-            </section>
-
-          </div>
-
-          {/* Right Section */}
-
-          <div className="space-y-6">
-
-            {/* Account Status */}
-
-            <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-
-              <h2 className="text-lg font-semibold mb-5">
-                Account Status
-              </h2>
-
-              <div className="flex items-center gap-3">
-
-                <ShieldCheck size={25} className="text-green-600" />
-
-                <div>
-
-                  <p className="font-semibold text-gray-900">
-                    {customer.isActive ? "Active Account" : "Inactive Account"}
-                  </p>
-
-                  <p className="text-sm text-gray-500">
-                    Your account is currently active.
-                  </p>
-
-                </div>
-
-              </div>
-
-            </section>
-
-            {/* Quick Links */}
-
-            <section className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-
-              <h2 className="text-lg font-semibold mb-5">
-                Quick Links
-              </h2>
-
-              <div className="space-y-3">
-
-                <Link
-                  href="/orders"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition"
-                >
-
-                  <Package size={20} className="text-gray-600" />
-
-                  <span className="font-medium text-sm">
-                    My Orders
-                  </span>
-
-                </Link>
-
-                <Link
-                  href="/addresses"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition"
-                >
-
-                  <MapPin size={20} className="text-gray-600" />
-
-                  <span className="font-medium text-sm">
-                    Manage Addresses
-                  </span>
-
-                </Link>
-
-                <Link
-                  href="/products"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 transition"
-                >
-
-                  <ShoppingBagIcon />
-
-                  <span className="font-medium text-sm">
-                    Continue Shopping
-                  </span>
-
-                </Link>
-
-              </div>
-
-            </section>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </main>
-  );
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+interface Address {
+  addressId: number;
+  city: string;
+  country: string;
+  phone: string;
+  line1: string;
+  isDefault: boolean;
 }
 
-function ShoppingBagIcon() {
-  return <Package size={20} className="text-gray-600" />;
+interface UserProfile {
+  userId: number;
+  name: string;
+  email: string;
+  isActive: boolean;
+  role?: {
+    name: string;
+  } | string;
+  address?: Address[];
+}
+
+export default function ProfilePage() {
+  const router = useRouter();
+
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Logout function
+  const handleLogout = () => {
+    const confirmed = window.confirm(
+      "Are you sure you want to logout?"
+    );
+
+    if (!confirmed) return;
+
+    // Remove authentication token
+    localStorage.removeItem("access_token");
+    sessionStorage.removeItem("access_token");
+
+    // Redirect to main homepage
+    router.replace("/");
+  };
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const token =
+          localStorage.getItem("access_token") ||
+          sessionStorage.getItem("access_token");
+
+        if (!token) {
+          router.replace("/login");
+          return;
+        }
+
+        const response = await axios.get(`${API_URL}/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        setProfile(response.data);
+      } catch (error) {
+        console.error("Failed to load profile:", error);
+        setProfile(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProfile();
+  }, [router]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <p className="text-gray-500 text-lg">
+          Loading profile...
+        </p>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-4">
+        <p className="text-gray-600">
+          Profile information could not be loaded.
+        </p>
+
+        <button
+          onClick={() => router.push("/login")}
+          className="rounded-lg bg-blue-600 px-5 py-2.5 text-white hover:bg-blue-700"
+        >
+          Back to Login
+        </button>
+      </div>
+    );
+  }
+
+  const roleName =
+    typeof profile.role === "string"
+      ? profile.role
+      : profile.role?.name || "User";
+
+  const addresses = profile.address || [];
+
+  return (
+    <div className="min-h-screen bg-gray-50 px-4 py-10 sm:px-8 lg:px-12">
+      <div className="mx-auto max-w-6xl">
+
+        {/* Page Heading */}
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-800">
+              My Profile
+            </h1>
+
+            <p className="mt-2 text-sm text-gray-500">
+              View and manage your personal account information.
+            </p>
+          </div>
+
+          <span
+            className={`flex w-fit items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${
+              profile.isActive
+                ? "bg-green-100 text-green-700"
+                : "bg-red-100 text-red-700"
+            }`}
+          >
+            {profile.isActive ? (
+              <CheckCircle size={17} />
+            ) : (
+              <XCircle size={17} />
+            )}
+
+            {profile.isActive
+              ? "Active Account"
+              : "Inactive Account"}
+          </span>
+        </div>
+
+        {/* Main Profile Card */}
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+
+          {/* Profile Header */}
+          <div className="border-b border-gray-200 bg-blue-50/70 p-8 sm:p-10">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-4 border-white bg-blue-100 shadow-sm">
+                <User size={48} className="text-blue-600" />
+              </div>
+
+              <div>
+                <h2 className="text-2xl font-bold text-gray-800">
+                  {profile.name}
+                </h2>
+
+                <div className="mt-2 flex items-center gap-2 text-gray-500">
+                  <Mail size={17} />
+                  <span className="text-sm">
+                    {profile.email}
+                  </span>
+                </div>
+
+                <div className="mt-3 inline-flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-blue-700">
+                  <Shield size={16} />
+                  {roleName}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Account Information */}
+          <div className="p-8 sm:p-10">
+            <h3 className="mb-6 text-lg font-bold text-gray-800">
+              Account Information
+            </h3>
+
+            <div className="grid gap-6 md:grid-cols-2">
+
+              {/* User ID */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-5">
+                <div className="mb-3 flex items-center gap-2 text-blue-600">
+                  <User size={19} />
+                  <span className="text-sm font-semibold">
+                    User ID
+                  </span>
+                </div>
+
+                <p className="text-base font-medium text-gray-800">
+                  #{profile.userId}
+                </p>
+              </div>
+
+              {/* Full Name */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-5">
+                <div className="mb-3 flex items-center gap-2 text-blue-600">
+                  <User size={19} />
+                  <span className="text-sm font-semibold">
+                    Full Name
+                  </span>
+                </div>
+
+                <p className="text-base font-medium text-gray-800">
+                  {profile.name}
+                </p>
+              </div>
+
+              {/* Email */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-5">
+                <div className="mb-3 flex items-center gap-2 text-blue-600">
+                  <Mail size={19} />
+                  <span className="text-sm font-semibold">
+                    Email Address
+                  </span>
+                </div>
+
+                <p className="break-all text-base font-medium text-gray-800">
+                  {profile.email}
+                </p>
+              </div>
+
+              {/* Account Status */}
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-5">
+                <div className="mb-3 flex items-center gap-2 text-blue-600">
+                  <CheckCircle size={19} />
+                  <span className="text-sm font-semibold">
+                    Account Status
+                  </span>
+                </div>
+
+                <p
+                  className={`text-base font-semibold ${
+                    profile.isActive
+                      ? "text-green-600"
+                      : "text-red-600"
+                  }`}
+                >
+                  {profile.isActive ? "Active" : "Inactive"}
+                </p>
+              </div>
+
+            </div>
+
+            {/* Address Section */}
+            <div className="mt-10">
+              <div className="mb-6 flex items-center gap-2">
+                <MapPin size={21} className="text-blue-600" />
+
+                <h3 className="text-lg font-bold text-gray-800">
+                  My Addresses
+                </h3>
+              </div>
+
+              {addresses.length > 0 ? (
+                <div className="grid gap-5 md:grid-cols-2">
+                  {addresses.map((address) => (
+                    <div
+                      key={address.addressId}
+                      className="rounded-xl border border-gray-200 bg-gray-50 p-6"
+                    >
+                      <div className="mb-4 flex items-center justify-between">
+                        <h4 className="font-semibold text-gray-800">
+                          Address #{address.addressId}
+                        </h4>
+
+                        {address.isDefault && (
+                          <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                            Default
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 text-sm text-gray-600">
+                        <p>
+                          <span className="font-semibold text-gray-700">
+                            Address:
+                          </span>{" "}
+                          {address.line1}
+                        </p>
+
+                        <p>
+                          <span className="font-semibold text-gray-700">
+                            City:
+                          </span>{" "}
+                          {address.city}
+                        </p>
+
+                        <p>
+                          <span className="font-semibold text-gray-700">
+                            Country:
+                          </span>{" "}
+                          {address.country}
+                        </p>
+
+                        <div className="flex items-center gap-2">
+                          <Phone size={16} className="text-blue-500" />
+                          {address.phone}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-8 text-center">
+                  <MapPin
+                    size={30}
+                    className="mx-auto mb-3 text-gray-400"
+                  />
+
+                  <p className="font-medium text-gray-600">
+                    No address added yet.
+                  </p>
+
+                  <p className="mt-1 text-sm text-gray-400">
+                    You can add your address from Edit Profile.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-between gap-4">
+  <div className="flex items-center gap-3">
+    <button
+      onClick={() => router.push("/")}
+      className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-6 py-3 font-semibold text-gray-700 transition hover:bg-gray-100"
+    >
+      <ArrowLeft size={18} />
+      Back
+    </button>
+
+    <button
+      onClick={() => router.push("/profile/edit")}
+      className="flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700"
+    >
+      <Edit size={18} />
+      Edit Profile
+    </button>
+  </div>
+
+  <button
+  onClick={handleLogout}
+  className="flex items-center gap-2 rounded-lg bg-red-600 px-6 py-3 font-semibold text-white transition hover:bg-red-700"
+>
+  Logout
+</button>
+</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
