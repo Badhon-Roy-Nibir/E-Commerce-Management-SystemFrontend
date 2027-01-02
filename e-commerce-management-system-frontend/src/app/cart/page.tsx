@@ -1,101 +1,189 @@
+
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, ShoppingCart } from "lucide-react";
+import {
+  ShoppingBag,
+  Trash2,
+  Plus,
+  Minus,
+} from "lucide-react";
 
-import { SiteHeader } from "@/components/layout/site-header";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { CartItem } from "@/features/cart/components/cart-item";
-import { OrderSummary } from "@/features/cart/components/order-summary";
-import { useCart } from "@/features/cart/hooks/use-cart";
+import Navbar from "@/app/components/Navbar";
+import Footer from "@/app/components/Footer";
+import { useCart } from "@/context/CartContext";
 
 export default function CartPage() {
-  const { items } = useCart();
-
-  const totalItems = items.reduce((total, item) => {
-    return total + item.quantity;
-  }, 0);
+  const {
+    cartItems,
+    updateQuantity,
+    removeFromCart,
+    subtotal,
+  } = useCart();
 
   return (
     <>
-      <SiteHeader />
+      <Navbar />
 
-      <main className="mx-auto min-h-[65vh] max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
-        <div className="mb-5 flex items-center gap-2 text-sm text-slate-500">
-          <Link href="/" className="font-semibold text-brand-600">
-            Home
-          </Link>
-          <ChevronRight size={15} />
-          <span>My Cart</span>
-        </div>
+      <main className="mx-auto min-h-screen w-full max-w-7xl flex-1 px-6 py-12">
 
-        {/* Page heading */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-black tracking-tight">
-            Shopping Cart
-          </h1>
-          <p className="mt-2 text-slate-500">
-            {totalItems} items in your cart
-          </p>
-        </div>
+        <h1 className="text-3xl font-bold text-gray-900">
+          Shopping Cart
+        </h1>
 
-        {items.length === 0 ? (
-          <EmptyState
-            icon={<ShoppingCart size={30} />}
-            title="Your cart is empty"
-            description="Items you add while shopping will appear here. Explore our products and add something you love."
-            action={
-              <Link href="/#products">
-                <Button>
-                  Continue shopping <ArrowLeft size={16} />
-                </Button>
-              </Link>
-            }
-          />
+        <p className="mt-2 text-gray-500">
+          Review and manage your shopping items.
+        </p>
+
+        {cartItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+
+            <ShoppingBag size={64} className="text-gray-300" />
+
+            <h2 className="mt-6 text-2xl font-semibold text-gray-900">
+              Your cart is empty
+            </h2>
+
+            <p className="mt-2 text-gray-500">
+              You haven't added any products yet.
+            </p>
+
+            <Link
+              href="/products"
+              className="mt-6 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
+            >
+              Continue Shopping
+            </Link>
+
+          </div>
         ) : (
-          <>
-            {/* Cart progress */}
-            <div className="mb-7 flex items-center gap-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white px-4 py-4 text-sm font-semibold">
-              <span className="rounded-full bg-brand-100 px-3 py-1 text-brand-700">
-                1&nbsp; Cart
-              </span>
-              <ChevronRight size={16} className="text-slate-400" />
-              <span className="text-slate-500">2&nbsp; Checkout</span>
-              <ChevronRight size={16} className="text-slate-400" />
-              <span className="text-slate-500">3&nbsp; Payment</span>
-              <ChevronRight size={16} className="text-slate-400" />
-              <span className="text-slate-500">4&nbsp; Confirmation</span>
-            </div>
+          <div className="mt-10 grid gap-10 lg:grid-cols-3">
 
-            <div className="grid items-start gap-6 lg:grid-cols-[1.7fr_1fr]">
-              {/* Items added to the cart */}
-              <section className="space-y-4">
-                {items.map((item) => (
-                  <CartItem key={item.id} item={item} />
-                ))}
+            {/* Cart Items */}
+            <div className="space-y-5 lg:col-span-2">
 
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-2 pt-2 text-sm font-semibold text-slate-700 hover:text-brand-600"
+              {cartItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-col gap-5 rounded-xl border border-gray-200 p-5 sm:flex-row sm:items-center"
                 >
-                  <ArrowLeft size={16} />
-                  Continue shopping
-                </Link>
-              </section>
 
-              {/* Order total */}
-              <div className="lg:sticky lg:top-40">
-                <OrderSummary />
-              </div>
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="h-28 w-full rounded-lg object-cover sm:w-32"
+                  />
+
+                  <div className="flex-1">
+
+                    <h3 className="font-semibold text-gray-900">
+                      {item.name}
+                    </h3>
+
+                    <p className="mt-2 font-bold text-blue-600">
+                      ৳{item.price.toLocaleString()}
+                    </p>
+
+                    <div className="mt-4 flex items-center gap-3">
+
+                      <button
+                        onClick={() =>
+                          updateQuantity(item.id, item.quantity - 1)
+                        }
+                        disabled={item.quantity <= 1}
+                        className="rounded-md border p-2 hover:bg-gray-100 disabled:opacity-40"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus size={16} />
+                      </button>
+
+                      <span className="font-semibold">
+                        {item.quantity}
+                      </span>
+
+                      <button
+                        onClick={() =>
+                          updateQuantity(item.id, item.quantity + 1)
+                        }
+                        className="rounded-md border p-2 hover:bg-gray-100"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus size={16} />
+                      </button>
+
+                    </div>
+
+                  </div>
+
+                  <div className="flex items-center justify-between gap-5 sm:flex-col sm:items-end">
+
+                    <p className="font-bold text-gray-900">
+                      ৳{(item.price * item.quantity).toLocaleString()}
+                    </p>
+
+                    <button
+                      onClick={() => removeFromCart(item.id)}
+                      className="flex items-center gap-2 text-sm text-red-500 hover:text-red-700"
+                    >
+                      <Trash2 size={17} />
+                      Remove
+                    </button>
+
+                  </div>
+
+                </div>
+              ))}
+
             </div>
-          </>
+
+            {/* Order Summary */}
+            <div className="h-fit rounded-xl border border-gray-200 p-6">
+
+              <h2 className="text-xl font-bold text-gray-900">
+                Order Summary
+              </h2>
+
+              <div className="mt-6 flex justify-between text-gray-600">
+                <span>Subtotal</span>
+                <span>৳{subtotal.toLocaleString()}</span>
+              </div>
+
+              <div className="mt-4 flex justify-between text-gray-600">
+                <span>Shipping</span>
+                <span>Calculated at checkout</span>
+              </div>
+
+              <div className="my-6 border-t border-gray-200" />
+
+              <div className="flex justify-between text-lg font-bold">
+                <span>Total</span>
+                <span className="text-blue-600">
+                  ৳{subtotal.toLocaleString()}
+                </span>
+              </div>
+
+              <Link
+                href="/checkout"
+                className="mt-8 block w-full rounded-lg bg-blue-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-blue-700"
+              >
+                Proceed to Checkout
+              </Link>
+
+              <Link
+                href="/products"
+                className="mt-4 block text-center text-sm text-gray-500 hover:text-blue-600"
+              >
+                Continue Shopping
+              </Link>
+
+            </div>
+
+          </div>
         )}
+
       </main>
 
-      <SiteFooter />
+      <Footer />
     </>
   );
 }
