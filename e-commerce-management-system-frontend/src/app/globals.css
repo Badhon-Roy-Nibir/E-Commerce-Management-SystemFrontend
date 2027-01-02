@@ -7,6 +7,13 @@
   --secondary: #f3f4f6;
   --muted: #6b7280;
   --border: #e5e7eb;
+  --brand-50: #eff6ff;
+  --brand-100: #dbeafe;
+  --brand-200: #bfdbfe;
+  --brand-500: #3b82f6;
+  --brand-600: #2563eb;
+  --brand-700: #1d4ed8;
+  --brand-900: #172554;
 }
 
 @theme inline {
@@ -16,6 +23,14 @@
   --color-secondary: var(--secondary);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-900: var(--brand-900);
+  --shadow-soft: 0 12px 36px rgba(15, 23, 42, 0.06);
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);

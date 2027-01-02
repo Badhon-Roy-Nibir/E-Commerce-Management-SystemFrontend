@@ -1,9 +1,11 @@
+
 "use client";
 
 import {
   createContext,
   useContext,
   useState,
+  useEffect,
   ReactNode,
 } from "react";
 
@@ -37,6 +39,27 @@ export function CartProvider({
   children: ReactNode;
 }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedCart = window.localStorage.getItem("shopease-cart");
+      if (savedCart) {
+        const parsed: unknown = JSON.parse(savedCart);
+        if (Array.isArray(parsed)) setCartItems(parsed as CartItem[]);
+      }
+    } catch {
+      window.localStorage.removeItem("shopease-cart");
+    } finally {
+      setIsLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isLoaded) {
+      window.localStorage.setItem("shopease-cart", JSON.stringify(cartItems));
+    }
+  }, [cartItems, isLoaded]);
 
   const addToCart = (
     product: Omit<CartItem, "quantity">,
