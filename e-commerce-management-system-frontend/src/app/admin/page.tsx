@@ -78,15 +78,22 @@ interface Order {
   subTotal: number | string;
   Total: number | string;
   createdAt?: string;
+
   users?: {
     userId: number;
     name: string;
     email: string;
   };
+
   orderItems?: OrderItem[];
+
   bill?: {
+    billId?: number;
     paymentStatus?: string;
     paymentMethod?: string;
+    total?: number | string;
+    paidAt?: string | null;
+    issuedAt?: string;
   };
 }
 
@@ -182,13 +189,11 @@ function isCancelled(order: Order) {
 }
 
 function isPaid(order: Order) {
-  const status = order.bill?.paymentStatus?.toLowerCase();
+  const status = order.bill?.paymentStatus
+    ?.trim()
+    .toLowerCase();
 
-  return (
-    status === "paid" ||
-    status === "completed" ||
-    status === "success"
-  );
+  return ["paid", "completed", "success"].includes(status || "");
 }
 
 function getErrorMessage(error: unknown) {
@@ -296,8 +301,12 @@ export default function AdminDashboardPage() {
 
   // Only bills marked as paid count as collected revenue.
   const paidRevenue = orders
-    .filter(isPaid)
-    .reduce((sum, order) => sum + Number(order.Total || 0), 0);
+  .filter(isPaid)
+  .reduce(
+    (sum, order) =>
+      sum + Number(order.bill?.total ?? order.Total ?? 0),
+    0
+  );
 
   const totalProducts = products.length;
 
@@ -372,50 +381,70 @@ export default function AdminDashboardPage() {
   // ===================================================
 
   const monthlyData = (() => {
-    const now = new Date();
+  const now = new Date();
 
-    const months = Array.from({ length: 6 }, (_, index) => {
-      const date = new Date(
-        now.getFullYear(),
-        now.getMonth() - (5 - index),
-        1
-      );
+  const months = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(
+      now.getFullYear(),
+      now.getMonth() - (5 - index),
+      1
+    );
 
-      return {
-        year: date.getFullYear(),
-        month: date.getMonth(),
-        label: date.toLocaleDateString("en-US", {
-          month: "short",
-        }),
-        orders: 0,
-        revenue: 0,
-      };
-    });
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth(),
+      label: date.toLocaleDateString("en-US", {
+        month: "short",
+      }),
+      orders: 0,
+      revenue: 0,
+    };
+  });
 
-    orders.forEach((order) => {
-      if (!order.createdAt) return;
+  orders.forEach((order) => {
+    // Use Bill issuedAt if Order createdAt is unavailable.
+    const orderDate = order.createdAt || order.bill?.issuedAt;
 
-      const date = new Date(order.createdAt);
+    if (!orderDate) return;
 
-      if (Number.isNaN(date.getTime())) return;
+    const date = new Date(orderDate);
 
-      const monthData = months.find(
+    if (Number.isNaN(date.getTime())) return;
+
+    const monthData = months.find(
+      (month) =>
+        month.year === date.getFullYear() &&
+        month.month === date.getMonth()
+    );
+
+    if (!monthData) return;
+
+    monthData.orders += 1;
+
+    if (isPaid(order)) {
+      // Use actual payment date for revenue reporting.
+      const paidDate = order.bill?.paidAt
+        ? new Date(order.bill.paidAt)
+        : date;
+
+      if (Number.isNaN(paidDate.getTime())) return;
+
+      const paidMonth = months.find(
         (month) =>
-          month.year === date.getFullYear() &&
-          month.month === date.getMonth()
+          month.year === paidDate.getFullYear() &&
+          month.month === paidDate.getMonth()
       );
 
-      if (monthData) {
-        monthData.orders += 1;
-
-        if (isPaid(order)) {
-          monthData.revenue += Number(order.Total || 0);
-        }
+      if (paidMonth) {
+        paidMonth.revenue += Number(
+          order.bill?.total ?? order.Total ?? 0
+        );
       }
-    });
+    }
+  });
 
-    return months;
-  })();
+  return months;
+})();
 
   // ===================================================
   // TOP-SELLING PRODUCTS

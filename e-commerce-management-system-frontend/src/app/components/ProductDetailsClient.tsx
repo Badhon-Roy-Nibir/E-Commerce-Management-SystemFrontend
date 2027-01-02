@@ -2,8 +2,8 @@
 "use client";
 
 import { useState } from "react";
-import { ShoppingCart, Plus, Minus } from "lucide-react";
-import { useCart } from "@/context/CartContext";
+import { ShoppingCart, Plus, Minus, Loader2 } from "lucide-react";
+import api from "@/lib/axios";
 
 interface ProductDetailsClientProps {
   product: {
@@ -19,7 +19,8 @@ export default function ProductDetailsClient({
   product,
 }: ProductDetailsClientProps) {
   const [quantity, setQuantity] = useState(1);
-  const { addToCart } = useCart();
+  const [loading, setLoading] = useState(false);
+  const [added, setAdded] = useState(false);
 
   const increaseQuantity = () => {
     setQuantity((previous) =>
@@ -33,18 +34,39 @@ export default function ProductDetailsClient({
     );
   };
 
-  const handleAddToCart = () => {
-    addToCart(
-      {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        image: product.image,
-      },
-      quantity
-    );
+  const handleAddToCart = async () => {
+    try {
+      setLoading(true);
+      setAdded(false);
 
-    alert(`${product.name} added to cart!`);
+      await api.post("/cart-items", {
+        productId: product.id,
+        quantity,
+      });
+
+      setAdded(true);
+
+      // Notify Navbar that cart data has changed
+      window.dispatchEvent(new Event("cartUpdated"));
+
+      setTimeout(() => setAdded(false), 2000);
+    } catch (error: any) {
+      console.error(
+        "Add to cart failed:",
+        error.response?.data || error
+      );
+
+      if (error.response?.status === 401) {
+        alert("Please log in to add products to your cart.");
+      } else {
+        alert(
+          error.response?.data?.message ||
+          "Failed to add product to cart."
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -61,7 +83,7 @@ export default function ProductDetailsClient({
         <div className="flex w-fit items-center overflow-hidden rounded-lg border border-gray-300">
           <button
             onClick={decreaseQuantity}
-            disabled={quantity <= 1}
+            disabled={quantity <= 1 || loading}
             className="p-3 hover:bg-gray-100 disabled:opacity-40"
             aria-label="Decrease quantity"
           >
@@ -74,7 +96,7 @@ export default function ProductDetailsClient({
 
           <button
             onClick={increaseQuantity}
-            disabled={quantity >= product.stock}
+            disabled={quantity >= product.stock || loading}
             className="p-3 hover:bg-gray-100 disabled:opacity-40"
             aria-label="Increase quantity"
           >
@@ -85,11 +107,22 @@ export default function ProductDetailsClient({
 
       <button
         onClick={handleAddToCart}
-        disabled={product.stock === 0}
+        disabled={product.stock === 0 || loading}
         className="mt-8 flex w-full items-center justify-center gap-3 rounded-lg bg-blue-600 px-6 py-4 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-400 md:w-fit"
       >
-        <ShoppingCart size={20} />
-        {product.stock === 0 ? "Out of Stock" : "Add to Cart"}
+        {loading ? (
+          <Loader2 size={20} className="animate-spin" />
+        ) : (
+          <ShoppingCart size={20} />
+        )}
+
+        {product.stock === 0
+          ? "Out of Stock"
+          : loading
+          ? "Adding..."
+          : added
+          ? "Added to Cart!"
+          : "Add to Cart"}
       </button>
     </div>
   );

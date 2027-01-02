@@ -1,32 +1,171 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ShoppingBag,
   Trash2,
   Plus,
   Minus,
+  Loader2,
 } from "lucide-react";
 
 import Navbar from "@/app/components/Navbar";
 import Footer from "@/app/components/Footer";
-import { useCart } from "@/context/CartContext";
+import api from "@/lib/axios";
+import { useRouter } from "next/navigation";
+import { getMyProfile } from "@/services/authService";
+
+
+
+
+interface CartItem {
+  cartItemId: number;
+  quantity: number;
+  product: {
+    productId: number;
+    name: string;
+    price: number | string;
+    imageUrl?: string | null;
+    stockQuantity: number;
+  };
+}
+
 
 export default function CartPage() {
-  const {
-    cartItems,
-    updateQuantity,
-    removeFromCart,
-    subtotal,
-  } = useCart();
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const router = useRouter();
+
+
+  const fetchCart = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/cart-items/my-cart");
+
+      const data = response.data;
+      setCartItems(Array.isArray(data) ? data : data.data ?? []);
+    } catch (err: any) {
+      console.error("Fetch cart failed:", err.response?.data ?? err);
+
+      setError(
+        err.response?.data?.message || "Could not load your cart."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+  let cancelled = false;
+
+  const initializeCart = async () => {
+    const token =
+      localStorage.getItem("access_token") ||
+      sessionStorage.getItem("access_token");
+
+    // User is not logged in
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    try {
+      // Get the logged-in user's profile
+      const user = await getMyProfile();
+
+      if (cancelled) return;
+
+      const role =
+        typeof user.role === "string"
+          ? user.role
+          : user.role?.name || "";
+
+      // Admin should not access the customer cart
+      if (role.toLowerCase() === "admin") {
+        router.replace("/admin");
+        return;
+      }
+
+      // Customer: load cart
+      await fetchCart();
+
+    } catch (err) {
+      if (cancelled) return;
+
+      console.error("Cart initialization failed:", err);
+
+      localStorage.removeItem("access_token");
+      sessionStorage.removeItem("access_token");
+
+      router.replace("/login");
+    }
+  };
+
+  initializeCart();
+
+  return () => {
+    cancelled = true;
+  };
+}, [router]);
+
+  const updateQuantity = async (
+    cartItemId: number,
+    quantity: number
+  ) => {
+    if (quantity < 1) return;
+
+    try {
+      await api.patch(`/cart-items/${cartItemId}`, { quantity });
+
+      setCartItems((previous) =>
+        previous.map((item) =>
+          item.cartItemId === cartItemId
+            ? { ...item, quantity }
+            : item
+        )
+      );
+
+      window.dispatchEvent(new Event("cartUpdated"));
+    } catch (err: any) {
+      alert(
+        err.response?.data?.message || "Could not update quantity."
+      );
+    }
+  };
+
+  const removeItem = async (cartItemId: number) => {
+    try {
+      await api.delete(`/cart-items/${cartItemId}`);
+
+      setCartItems((previous) =>
+        previous.filter((item) => item.cartItemId !== cartItemId)
+      );
+
+      window.dispatchEvent(new Event("cartUpdated"));
+    } catch (err: any) {
+      alert(
+        err.response?.data?.message || "Could not remove product."
+      );
+    }
+  };
+
+  const subtotal = cartItems.reduce(
+    (total, item) =>
+      total + Number(item.product.price) * item.quantity,
+    0
+  );
 
   return (
     <>
       <Navbar />
 
-      <main className="mx-auto min-h-screen w-full max-w-7xl flex-1 px-6 py-12">
-
+      <main className="mx-auto min-h-screen w-full max-w-7xl px-6 py-12">
         <h1 className="text-3xl font-bold text-gray-900">
           Shopping Cart
         </h1>
@@ -35,9 +174,22 @@ export default function CartPage() {
           Review and manage your shopping items.
         </p>
 
-        {cartItems.length === 0 ? (
+        {loading ? (
+          <div className="flex justify-center py-24">
+            <Loader2 className="animate-spin text-blue-600" size={36} />
+          </div>
+        ) : error ? (
+          <div className="py-20 text-center">
+            <p className="text-red-500">{error}</p>
+            <button
+              onClick={fetchCart}
+              className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-white"
+            >
+              Try Again
+            </button>
+          </div>
+        ) : cartItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
-
             <ShoppingBag size={64} className="text-gray-300" />
 
             <h2 className="mt-6 text-2xl font-semibold text-gray-900">
@@ -54,41 +206,34 @@ export default function CartPage() {
             >
               Continue Shopping
             </Link>
-
           </div>
         ) : (
           <div className="mt-10 grid gap-10 lg:grid-cols-3">
-
-            {/* Cart Items */}
             <div className="space-y-5 lg:col-span-2">
-
               {cartItems.map((item) => (
                 <div
-                  key={item.id}
+                  key={item.cartItemId}
                   className="flex flex-col gap-5 rounded-xl border border-gray-200 p-5 sm:flex-row sm:items-center"
                 >
-
                   <img
-                    src={item.image}
-                    alt={item.name}
+                    src={item.product.imageUrl || "/placeholder.png"}
+                    alt={item.product.name}
                     className="h-28 w-full rounded-lg object-cover sm:w-32"
                   />
 
                   <div className="flex-1">
-
                     <h3 className="font-semibold text-gray-900">
-                      {item.name}
+                      {item.product.name}
                     </h3>
 
                     <p className="mt-2 font-bold text-blue-600">
-                      ৳{item.price.toLocaleString()}
+                      ৳{Number(item.product.price).toLocaleString()}
                     </p>
 
                     <div className="mt-4 flex items-center gap-3">
-
                       <button
                         onClick={() =>
-                          updateQuantity(item.id, item.quantity - 1)
+                          updateQuantity(item.cartItemId, item.quantity - 1)
                         }
                         disabled={item.quantity <= 1}
                         className="rounded-md border p-2 hover:bg-gray-100 disabled:opacity-40"
@@ -103,42 +248,37 @@ export default function CartPage() {
 
                       <button
                         onClick={() =>
-                          updateQuantity(item.id, item.quantity + 1)
+                          updateQuantity(item.cartItemId, item.quantity + 1)
                         }
-                        className="rounded-md border p-2 hover:bg-gray-100"
+                        disabled={item.quantity >= item.product.stockQuantity}
+                        className="rounded-md border p-2 hover:bg-gray-100 disabled:opacity-40"
                         aria-label="Increase quantity"
                       >
                         <Plus size={16} />
                       </button>
-
                     </div>
-
                   </div>
 
                   <div className="flex items-center justify-between gap-5 sm:flex-col sm:items-end">
-
                     <p className="font-bold text-gray-900">
-                      ৳{(item.price * item.quantity).toLocaleString()}
+                      ৳{(
+                        Number(item.product.price) * item.quantity
+                      ).toLocaleString()}
                     </p>
 
                     <button
-                      onClick={() => removeFromCart(item.id)}
+                      onClick={() => removeItem(item.cartItemId)}
                       className="flex items-center gap-2 text-sm text-red-500 hover:text-red-700"
                     >
                       <Trash2 size={17} />
                       Remove
                     </button>
-
                   </div>
-
                 </div>
               ))}
-
             </div>
 
-            {/* Order Summary */}
             <div className="h-fit rounded-xl border border-gray-200 p-6">
-
               <h2 className="text-xl font-bold text-gray-900">
                 Order Summary
               </h2>
@@ -164,7 +304,7 @@ export default function CartPage() {
 
               <Link
                 href="/checkout"
-                className="mt-8 block w-full rounded-lg bg-blue-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-blue-700"
+                className="mt-8 block w-full rounded-lg bg-blue-600 px-6 py-3 text-center font-semibold text-white hover:bg-blue-700"
               >
                 Proceed to Checkout
               </Link>
@@ -175,12 +315,9 @@ export default function CartPage() {
               >
                 Continue Shopping
               </Link>
-
             </div>
-
           </div>
         )}
-
       </main>
 
       <Footer />

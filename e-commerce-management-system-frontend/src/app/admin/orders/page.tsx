@@ -14,6 +14,8 @@ import {
   Filter,
   Loader2,
   Package,
+  CreditCard,
+  CalendarDays,
 } from "lucide-react";
 import api from "@/lib/axios";
 
@@ -52,6 +54,8 @@ interface Bill {
   subtotal: number | string;
   total: number | string;
   transactionId?: string;
+  issuedAt?: string;
+  paidAt?: string | null;
 }
 
 interface Order {
@@ -62,9 +66,10 @@ interface Order {
   subTotal: number | string;
   Total: number | string;
   address: string;
+  createdAt?: string;
   users?: Customer;
-  orderItems: OrderItem[];
-  bill?: Bill;
+  orderItems?: OrderItem[];
+  bill?: Bill | null;
 }
 
 const statuses: OrderStatus[] = [
@@ -91,6 +96,33 @@ const formatPrice = (price: number | string) =>
     maximumFractionDigits: 2,
   })}`;
 
+const isPaid = (order: Order) => {
+  const paymentStatus = order.bill?.paymentStatus
+    ?.trim()
+    .toLowerCase();
+
+  return ["paid", "completed", "success"].includes(
+    paymentStatus || ""
+  );
+};
+
+const getOrderDate = (order: Order) =>
+  order.createdAt || order.bill?.issuedAt || null;
+
+const formatDate = (date?: string | null) => {
+  if (!date) return "N/A";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) return "N/A";
+
+  return parsedDate.toLocaleDateString("en-BD", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 const getStatusStyle = (status: OrderStatus) => {
   switch (status) {
     case "DELIVERED":
@@ -108,6 +140,24 @@ const getStatusStyle = (status: OrderStatus) => {
   }
 };
 
+const getPaymentStyle = (status?: string) => {
+  switch (status?.trim().toLowerCase()) {
+    case "paid":
+    case "completed":
+    case "success":
+      return "bg-green-100 text-green-700";
+
+    case "failed":
+      return "bg-red-100 text-red-700";
+
+    case "cancelled":
+      return "bg-gray-100 text-gray-700";
+
+    default:
+      return "bg-orange-100 text-orange-700";
+  }
+};
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,10 +166,16 @@ export default function AdminOrdersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [updatingId, setUpdatingId] = useState<number | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [selectedOrder, setSelectedOrder] =
+    useState<Order | null>(null);
 
+  const [updatingId, setUpdatingId] =
+    useState<number | null>(null);
+
+  const [deletingId, setDeletingId] =
+    useState<number | null>(null);
+
+  // Fetch all orders
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
@@ -128,7 +184,9 @@ export default function AdminOrdersPage() {
       const token = getToken();
 
       if (!token) {
-        setPageError("Please log in first. Authentication token not found.");
+        setPageError(
+          "Please log in first. Authentication token not found."
+        );
         return;
       }
 
@@ -138,19 +196,30 @@ export default function AdminOrdersPage() {
         },
       });
 
-      const responseData = response.data?.data ?? response.data;
+      const responseData =
+        response.data?.data ?? response.data;
 
-      setOrders(Array.isArray(responseData) ? responseData : []);
+      if (!Array.isArray(responseData)) {
+        throw new Error("Invalid orders response from server.");
+      }
+
+      setOrders(responseData);
     } catch (err: any) {
       console.error("Failed to fetch orders:", err);
 
       if (err.response?.status === 401) {
-        setPageError("Your login session is invalid or expired.");
+        setPageError(
+          "Your login session is invalid or expired."
+        );
       } else if (err.response?.status === 403) {
-        setPageError("You do not have permission to access orders.");
+        setPageError(
+          "You do not have permission to access orders."
+        );
       } else {
         setPageError(
-          err.response?.data?.message || "Failed to load orders."
+          err.response?.data?.message ||
+            err.message ||
+            "Failed to load orders."
         );
       }
     } finally {
@@ -162,23 +231,28 @@ export default function AdminOrdersPage() {
     fetchOrders();
   }, [fetchOrders]);
 
+  // Search and filter
   const filteredOrders = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
+
     return orders.filter((order) => {
       const customerName = order.users?.name || "";
       const customerEmail = order.users?.email || "";
 
       const matchesSearch =
-        String(order.orderId).includes(searchTerm) ||
-        customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        customerEmail.toLowerCase().includes(searchTerm.toLowerCase());
+        String(order.orderId).includes(search) ||
+        customerName.toLowerCase().includes(search) ||
+        customerEmail.toLowerCase().includes(search);
 
       const matchesStatus =
-        statusFilter === "All" || order.status === statusFilter;
+        statusFilter === "All" ||
+        order.status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
   }, [orders, searchTerm, statusFilter]);
 
+  // Summary statistics
   const totalOrders = orders.length;
 
   const pendingOrders = orders.filter(
@@ -189,10 +263,18 @@ export default function AdminOrdersPage() {
     (order) => order.status === "DELIVERED"
   ).length;
 
-  const totalRevenue = orders
-    .filter((order) => order.status === "DELIVERED")
-    .reduce((sum, order) => sum + Number(order.Total || 0), 0);
+  const paidOrders = orders.filter(isPaid).length;
 
+  const totalRevenue = orders
+    .filter(isPaid)
+    .reduce(
+      (sum, order) =>
+        sum +
+        Number(order.bill?.total ?? order.Total ?? 0),
+      0
+    );
+
+  // Update order status
   const updateStatus = async (
     orderId: number,
     status: OrderStatus
@@ -230,6 +312,8 @@ export default function AdminOrdersPage() {
           ? { ...previous, status }
           : previous
       );
+
+      alert("Order status updated successfully.");
     } catch (err: any) {
       console.error("Order status update failed:", err);
 
@@ -242,6 +326,7 @@ export default function AdminOrdersPage() {
     }
   };
 
+  // Delete order
   const handleDelete = async (orderId: number) => {
     const confirmed = window.confirm(
       `Are you sure you want to delete order #${orderId}?`
@@ -266,7 +351,9 @@ export default function AdminOrdersPage() {
       });
 
       setOrders((previous) =>
-        previous.filter((order) => order.orderId !== orderId)
+        previous.filter(
+          (order) => order.orderId !== orderId
+        )
       );
 
       if (selectedOrder?.orderId === orderId) {
@@ -324,6 +411,7 @@ export default function AdminOrdersPage() {
         {pageError && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {pageError}
+
             <button
               onClick={fetchOrders}
               className="ml-3 font-semibold underline"
@@ -339,11 +427,14 @@ export default function AdminOrdersPage() {
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Total Orders</p>
+                <p className="text-sm text-gray-500">
+                  Total Orders
+                </p>
                 <h2 className="mt-2 text-2xl font-bold text-gray-900">
                   {totalOrders}
                 </h2>
               </div>
+
               <div className="rounded-lg bg-blue-50 p-3 text-blue-600">
                 <ShoppingBag size={24} />
               </div>
@@ -353,11 +444,14 @@ export default function AdminOrdersPage() {
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Pending Orders</p>
+                <p className="text-sm text-gray-500">
+                  Pending Orders
+                </p>
                 <h2 className="mt-2 text-2xl font-bold text-gray-900">
                   {pendingOrders}
                 </h2>
               </div>
+
               <div className="rounded-lg bg-orange-50 p-3 text-orange-600">
                 <Clock size={24} />
               </div>
@@ -367,11 +461,14 @@ export default function AdminOrdersPage() {
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Delivered Orders</p>
+                <p className="text-sm text-gray-500">
+                  Delivered Orders
+                </p>
                 <h2 className="mt-2 text-2xl font-bold text-gray-900">
                   {deliveredOrders}
                 </h2>
               </div>
+
               <div className="rounded-lg bg-green-50 p-3 text-green-600">
                 <CheckCircle size={24} />
               </div>
@@ -381,11 +478,19 @@ export default function AdminOrdersPage() {
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-500">Delivered Revenue</p>
+                <p className="text-sm text-gray-500">
+                  Paid Revenue
+                </p>
+
                 <h2 className="mt-2 text-2xl font-bold text-gray-900">
                   {formatPrice(totalRevenue)}
                 </h2>
+
+                <p className="mt-1 text-xs text-gray-500">
+                  {paidOrders} paid orders
+                </p>
               </div>
+
               <div className="rounded-lg bg-purple-50 p-3 text-purple-600">
                 <Package size={24} />
               </div>
@@ -403,10 +508,13 @@ export default function AdminOrdersPage() {
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
               />
+
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) =>
+                  setSearchTerm(e.target.value)
+                }
                 placeholder="Search order ID or customer..."
                 className="w-full rounded-lg border border-gray-300 py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
@@ -417,12 +525,18 @@ export default function AdminOrdersPage() {
                 size={17}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
               />
+
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value)
+                }
                 className="w-full appearance-none rounded-lg border border-gray-300 bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
               >
-                <option value="All">All Order Statuses</option>
+                <option value="All">
+                  All Order Statuses
+                </option>
+
                 {statuses.map((status) => (
                   <option key={status} value={status}>
                     {status}
@@ -448,14 +562,38 @@ export default function AdminOrdersPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[1100px] text-left text-sm">
+
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
-                  <th className="px-5 py-4 font-semibold">Order</th>
-                  <th className="px-5 py-4 font-semibold">Customer</th>
-                  <th className="px-5 py-4 font-semibold">Products</th>
-                  <th className="px-5 py-4 font-semibold">Total Amount</th>
-                  <th className="px-5 py-4 font-semibold">Status</th>
+                  <th className="px-5 py-4 font-semibold">
+                    Order
+                  </th>
+
+                  <th className="px-5 py-4 font-semibold">
+                    Date
+                  </th>
+
+                  <th className="px-5 py-4 font-semibold">
+                    Customer
+                  </th>
+
+                  <th className="px-5 py-4 font-semibold">
+                    Products
+                  </th>
+
+                  <th className="px-5 py-4 font-semibold">
+                    Total
+                  </th>
+
+                  <th className="px-5 py-4 font-semibold">
+                    Payment
+                  </th>
+
+                  <th className="px-5 py-4 font-semibold">
+                    Status
+                  </th>
+
                   <th className="px-5 py-4 text-right font-semibold">
                     Actions
                   </th>
@@ -466,7 +604,10 @@ export default function AdminOrdersPage() {
 
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-5 py-12 text-center text-gray-500">
+                    <td
+                      colSpan={8}
+                      className="px-5 py-12 text-center text-gray-500"
+                    >
                       <Loader2 className="mx-auto mb-2 animate-spin" />
                       Loading orders...
                     </td>
@@ -484,10 +625,15 @@ export default function AdminOrdersPage() {
                           </p>
                         </td>
 
+                        <td className="px-5 py-4 text-gray-600">
+                          {formatDate(getOrderDate(order))}
+                        </td>
+
                         <td className="px-5 py-4">
                           <p className="font-semibold text-gray-900">
                             {order.users?.name || "Customer"}
                           </p>
+
                           <p className="text-xs text-gray-500">
                             {order.users?.email || "N/A"}
                           </p>
@@ -497,18 +643,40 @@ export default function AdminOrdersPage() {
                           <span className="font-medium text-gray-700">
                             {order.orderItems?.length || 0}
                           </span>
+
                           <span className="ml-1 text-xs text-gray-400">
                             items
                           </span>
                         </td>
 
                         <td className="px-5 py-4 font-semibold text-gray-900">
-                          {formatPrice(order.Total)}
+                          {formatPrice(
+                            order.bill?.total ?? order.Total
+                          )}
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <div className="space-y-1">
+                            <span
+                              className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${getPaymentStyle(
+                                order.bill?.paymentStatus
+                              )}`}
+                            >
+                              {order.bill?.paymentStatus ||
+                                "Not Available"}
+                            </span>
+
+                            <p className="text-xs text-gray-500">
+                              {order.bill?.paymentMethod || "N/A"}
+                            </p>
+                          </div>
                         </td>
 
                         <td className="px-5 py-4">
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(order.status)}`}
+                            className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(
+                              order.status
+                            )}`}
                           >
                             {order.status}
                           </span>
@@ -517,7 +685,9 @@ export default function AdminOrdersPage() {
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-2">
                             <button
-                              onClick={() => setSelectedOrder(order)}
+                              onClick={() =>
+                                setSelectedOrder(order)
+                              }
                               title="View order"
                               className="rounded-lg border border-gray-200 p-2 text-blue-600 transition hover:bg-blue-50"
                             >
@@ -525,13 +695,20 @@ export default function AdminOrdersPage() {
                             </button>
 
                             <button
-                              onClick={() => handleDelete(order.orderId)}
-                              disabled={deletingId === order.orderId}
+                              onClick={() =>
+                                handleDelete(order.orderId)
+                              }
+                              disabled={
+                                deletingId === order.orderId
+                              }
                               title="Delete order"
                               className="rounded-lg border border-gray-200 p-2 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                             >
                               {deletingId === order.orderId ? (
-                                <Loader2 size={16} className="animate-spin" />
+                                <Loader2
+                                  size={16}
+                                  className="animate-spin"
+                                />
                               ) : (
                                 <Trash2 size={16} />
                               )}
@@ -544,7 +721,7 @@ export default function AdminOrdersPage() {
                     {filteredOrders.length === 0 && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={8}
                           className="px-5 py-12 text-center text-gray-500"
                         >
                           No orders found.
@@ -564,11 +741,13 @@ export default function AdminOrdersPage() {
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
             <div className="my-8 w-full max-w-2xl rounded-xl bg-white shadow-xl">
 
+              {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
                 <div>
                   <h2 className="text-lg font-bold text-gray-900">
                     Order #{selectedOrder.orderId}
                   </h2>
+
                   <p className="mt-1 text-xs text-gray-500">
                     View order and customer information.
                   </p>
@@ -593,14 +772,29 @@ export default function AdminOrdersPage() {
 
                   <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
                     <p className="font-medium text-gray-900">
-                      {selectedOrder.users?.name || "Not available"}
+                      {selectedOrder.users?.name ||
+                        "Not available"}
                     </p>
+
                     <p className="mt-1 text-gray-500">
-                      {selectedOrder.users?.email || "Not available"}
+                      {selectedOrder.users?.email ||
+                        "Not available"}
                     </p>
+
                     <p className="mt-3 text-gray-700">
-                      <span className="font-medium">Delivery Address: </span>
-                      {selectedOrder.address}
+                      <span className="font-medium">
+                        Delivery Address:{" "}
+                      </span>
+                      {selectedOrder.address || "Not available"}
+                    </p>
+
+                    <p className="mt-3 text-gray-500">
+                      <CalendarDays
+                        size={14}
+                        className="mr-1 inline"
+                      />
+                      Order Date:{" "}
+                      {formatDate(getOrderDate(selectedOrder))}
                     </p>
                   </div>
                 </div>
@@ -615,30 +809,60 @@ export default function AdminOrdersPage() {
                     <table className="w-full min-w-[450px] text-sm">
                       <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                         <tr>
-                          <th className="px-4 py-3 text-left">Product</th>
-                          <th className="px-4 py-3 text-center">Qty</th>
-                          <th className="px-4 py-3 text-right">Price</th>
-                          <th className="px-4 py-3 text-right">Subtotal</th>
+                          <th className="px-4 py-3 text-left">
+                            Product
+                          </th>
+
+                          <th className="px-4 py-3 text-center">
+                            Qty
+                          </th>
+
+                          <th className="px-4 py-3 text-right">
+                            Price
+                          </th>
+
+                          <th className="px-4 py-3 text-right">
+                            Subtotal
+                          </th>
                         </tr>
                       </thead>
 
                       <tbody className="divide-y divide-gray-100">
-                        {(selectedOrder.orderItems || []).map((item) => (
-                          <tr key={item.orderItemId}>
-                            <td className="px-4 py-3 font-medium text-gray-800">
-                              {item.productName || item.product?.name || "Product"}
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              {item.quantity}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              {formatPrice(item.unitPrice)}
-                            </td>
-                            <td className="px-4 py-3 text-right font-semibold">
-                              {formatPrice(item.lineTotal)}
+                        {(selectedOrder.orderItems || []).map(
+                          (item) => (
+                            <tr key={item.orderItemId}>
+                              <td className="px-4 py-3 font-medium text-gray-800">
+                                {item.productName ||
+                                  item.product?.name ||
+                                  "Product"}
+                              </td>
+
+                              <td className="px-4 py-3 text-center">
+                                {item.quantity}
+                              </td>
+
+                              <td className="px-4 py-3 text-right">
+                                {formatPrice(item.unitPrice)}
+                              </td>
+
+                              <td className="px-4 py-3 text-right font-semibold">
+                                {formatPrice(item.lineTotal)}
+                              </td>
+                            </tr>
+                          )
+                        )}
+
+                        {(!selectedOrder.orderItems ||
+                          selectedOrder.orderItems.length === 0) && (
+                          <tr>
+                            <td
+                              colSpan={4}
+                              className="px-4 py-5 text-center text-gray-500"
+                            >
+                              No product details available.
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -653,13 +877,15 @@ export default function AdminOrdersPage() {
                   <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
 
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Subtotal</span>
+                      <span className="text-gray-500">
+                        Subtotal
+                      </span>
+
                       <span>
                         {formatPrice(selectedOrder.subTotal)}
                       </span>
                     </div>
 
-                    {/* Corrected Discount Calculation */}
                     <div className="flex justify-between">
                       <span className="text-gray-500">
                         Discount (
@@ -679,7 +905,10 @@ export default function AdminOrdersPage() {
                     </div>
 
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Shipping Fee</span>
+                      <span className="text-gray-500">
+                        Shipping Fee
+                      </span>
+
                       <span>
                         {formatPrice(selectedOrder.shippingFee)}
                       </span>
@@ -687,38 +916,84 @@ export default function AdminOrdersPage() {
 
                     <div className="flex justify-between border-t border-gray-200 pt-3 font-bold text-gray-900">
                       <span>Total</span>
+
                       <span>
-                        {formatPrice(selectedOrder.Total)}
+                        {formatPrice(
+                          selectedOrder.bill?.total ??
+                            selectedOrder.Total
+                        )}
                       </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Bill Information */}
-                {selectedOrder.bill && (
-                  <div>
-                    <h3 className="mb-3 text-sm font-semibold text-gray-900">
-                      Bill Information
-                    </h3>
+                <div>
+                  <h3 className="mb-3 text-sm font-semibold text-gray-900">
+                    Bill Information
+                  </h3>
 
-                    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
-                      <p>
-                        <span className="text-gray-500">Payment Method: </span>
-                        {selectedOrder.bill.paymentMethod}
-                      </p>
+                  <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
 
-                      <p className="mt-2">
-                        <span className="text-gray-500">Payment Status: </span>
-                        {selectedOrder.bill.paymentStatus}
-                      </p>
+                    <p>
+                      <CreditCard
+                        size={15}
+                        className="mr-2 inline text-gray-500"
+                      />
 
-                      <p className="mt-2">
-                        <span className="text-gray-500">Transaction ID: </span>
-                        {selectedOrder.bill.transactionId || "N/A"}
-                      </p>
-                    </div>
+                      <span className="text-gray-500">
+                        Payment Method:{" "}
+                      </span>
+
+                      {selectedOrder.bill?.paymentMethod ||
+                        "Not available"}
+                    </p>
+
+                    <p>
+                      <span className="text-gray-500">
+                        Payment Status:{" "}
+                      </span>
+
+                      <span
+                        className={`rounded-full px-2 py-1 text-xs font-semibold ${getPaymentStyle(
+                          selectedOrder.bill?.paymentStatus
+                        )}`}
+                      >
+                        {selectedOrder.bill?.paymentStatus ||
+                          "Not available"}
+                      </span>
+                    </p>
+
+                    <p>
+                      <span className="text-gray-500">
+                        Transaction ID:{" "}
+                      </span>
+
+                      {selectedOrder.bill?.transactionId ||
+                        "N/A"}
+                    </p>
+
+                    <p>
+                      <span className="text-gray-500">
+                        Bill Date:{" "}
+                      </span>
+
+                      {formatDate(
+                        selectedOrder.bill?.issuedAt
+                      )}
+                    </p>
+
+                    <p>
+                      <span className="text-gray-500">
+                        Paid Date:{" "}
+                      </span>
+
+                      {formatDate(
+                        selectedOrder.bill?.paidAt
+                      )}
+                    </p>
                   </div>
-                )}
+                </div>
 
                 {/* Status Update */}
                 <div>
@@ -728,7 +1003,9 @@ export default function AdminOrdersPage() {
 
                   <select
                     value={selectedOrder.status}
-                    disabled={updatingId === selectedOrder.orderId}
+                    disabled={
+                      updatingId === selectedOrder.orderId
+                    }
                     onChange={(e) =>
                       updateStatus(
                         selectedOrder.orderId,
@@ -746,13 +1023,17 @@ export default function AdminOrdersPage() {
 
                   {updatingId === selectedOrder.orderId && (
                     <p className="mt-2 flex items-center gap-2 text-xs text-gray-500">
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2
+                        size={14}
+                        className="animate-spin"
+                      />
                       Updating order status...
                     </p>
                   )}
                 </div>
               </div>
 
+              {/* Modal Footer */}
               <div className="flex justify-end border-t border-gray-200 px-6 py-4">
                 <button
                   onClick={() => setSelectedOrder(null)}
